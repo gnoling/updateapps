@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -35,7 +36,7 @@ root or write outside the apps directories.`,
 			if err != nil {
 				return err
 			}
-			if failed := pullRepos(cmd.Context(), cfg, args, false); failed > 0 {
+			if failed := pullRepos(cmd.Context(), cfg, args, false, os.Stdout); failed > 0 {
 				return &exitError{code: ExitAppFailed}
 			}
 			return nil
@@ -91,13 +92,14 @@ func fetchMissing(cfg *config.Config) {
 		}
 	}
 	if len(names) > 0 {
-		pullRepos(context.Background(), cfg, names, false)
+		pullRepos(context.Background(), cfg, names, false, os.Stdout)
 	}
 }
 
 // pullRepos fetches the named url: repositories (all if none are named) and
 // returns the failure count. quiet prints only changes.
-func pullRepos(ctx context.Context, cfg *config.Config, names []string, quiet bool) (failed int) {
+// pullRepos reports to out (stderr under --json, which owns stdout).
+func pullRepos(ctx context.Context, cfg *config.Config, names []string, quiet bool, out io.Writer) (failed int) {
 	client := fetch.New(fetch.GitHubToken(cfg.GitHubToken))
 	want := map[string]bool{}
 	for _, n := range names {
@@ -111,7 +113,7 @@ func pullRepos(ctx context.Context, cfg *config.Config, names []string, quiet bo
 		found[r.Name] = true
 		if r.URL == "" {
 			if len(names) > 0 {
-				fmt.Printf("%s: no url:, so %s is yours to manage\n", r.Name, repo.Dir(cfg, r))
+				fmt.Fprintf(out, "%s: no url:, so %s is yours to manage\n", r.Name, repo.Dir(cfg, r))
 			}
 			continue
 		}
@@ -122,23 +124,23 @@ func pullRepos(ctx context.Context, cfg *config.Config, names []string, quiet bo
 			fmt.Fprintf(os.Stderr, "updateapps: repository %s: %v\n", r.Name, err)
 		case change.UpToDate || len(change.Added)+len(change.Changed)+len(change.Removed) == 0:
 			if !quiet {
-				fmt.Printf("%s: up to date%s\n", r.Name, at(change.Commit))
+				fmt.Fprintf(out, "%s: up to date%s\n", r.Name, at(change.Commit))
 			}
 		default:
-			fmt.Printf("%s: updated%s\n", r.Name, at(change.Commit))
+			fmt.Fprintf(out, "%s: updated%s\n", r.Name, at(change.Commit))
 			for _, part := range []struct {
 				label string
 				ids   []string
 			}{{"new", change.Added}, {"changed", change.Changed}, {"removed", change.Removed}} {
 				switch n := len(part.ids); {
 				case n > 12: // a first fetch, typically
-					fmt.Printf("  %-8s %d definitions\n", part.label, n)
+					fmt.Fprintf(out, "  %-8s %d definitions\n", part.label, n)
 				case n > 0:
-					fmt.Printf("  %-8s %s\n", part.label, strings.Join(part.ids, ", "))
+					fmt.Fprintf(out, "  %-8s %s\n", part.label, strings.Join(part.ids, ", "))
 				}
 			}
 			if len(change.NowNeedTrust) > 0 && !r.Trusted {
-				fmt.Printf("  these now need trust and won't run unless you grant it: %s\n", strings.Join(change.NowNeedTrust, ", "))
+				fmt.Fprintf(out, "  these now need trust and won't run unless you grant it: %s\n", strings.Join(change.NowNeedTrust, ", "))
 			}
 		}
 	}

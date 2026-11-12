@@ -1,0 +1,470 @@
+diff --git a/usr/lib/linuxmint/mintUpdate/mintUpdate.py b/usr/lib/linuxmint/mintUpdate/mintUpdate.py
+index 9ca870f..49a382a 100755
+--- a/usr/lib/linuxmint/mintUpdate/mintUpdate.py
++++ b/usr/lib/linuxmint/mintUpdate/mintUpdate.py
+@@ -56,8 +56,17 @@ except Exception as e:
+     if os.getenv("DEBUG"):
+         print("No flatpak update support:\n%s" % traceback.format_exc())
+ 
++updateapps_support = False
++try:
++    import updateappsUpdater
++    updateapps_support = updateappsUpdater.find_updateapps() is not None
++except Exception as e:
++    if os.getenv("DEBUG"):
++        print("No updateapps support:\n%s" % traceback.format_exc())
++
+ CINNAMON_SUPPORT = cinnamon_support
+ FLATPAK_SUPPORT = flatpak_support
++UPDATEAPPS_SUPPORT = updateapps_support
+ 
+ # import AUTOMATIONS dict
+ with open("/usr/share/linuxmint/mintupdate/automation/index.json") as f:
+@@ -182,11 +191,14 @@ class MintUpdate():
+         self.refreshing_apt = False
+         self.refreshing_flatpak = False
+         self.refreshing_cinnamon = False
++        self.refreshing_updateapps = False
+         self.auto_refresh_is_alive = False
+         self.hidden = True # whether the window is hidden or not
+         self.packages = [] # packages selected for update
+         self.flatpaks = [] # flatpaks selected for update
+         self.spices = [] # spices selected for update
++        self.updateapps = [] # updateapps apps selected for update
++        self.updateapps_dialog = None
+         self.inhibit_cookie = 0
+         self.logger = logger.Logger()
+         self.cache_monitor = None
+@@ -524,6 +536,15 @@ class MintUpdate():
+                     self.flatpak_updater = None
+                     FLATPAK_SUPPORT = False
+ 
++            global UPDATEAPPS_SUPPORT
++            self.updateapps_updater = None
++            if UPDATEAPPS_SUPPORT:
++                try:
++                    self.updateapps_updater = updateappsUpdater.UpdateappsUpdater()
++                except Exception as e:
++                    print("Error creating UpdateappsUpdater:", str(e))
++                    UPDATEAPPS_SUPPORT = False
++
+             if self.settings.get_boolean("show-welcome-page"):
+                 self.show_welcome_page()
+             else:
+@@ -914,6 +935,13 @@ class MintUpdate():
+                     self.ui_notebook_details.get_nth_page(TAB_CHANGELOG).hide()
+                     self.ui_notebook_details.set_current_page(TAB_DESC)
+                     self.display_package_list(update, is_flatpak=True)
++                elif update.type == "updateapps":
++                    if update.link:
++                        description = "%s\n\n%s" % (update.description, _("Website: %s") % update.link)
++                    self.textview_description.set_text(description)
++                    self.ui_notebook_details.get_nth_page(TAB_PACKAGES).hide()
++                    self.ui_notebook_details.get_nth_page(TAB_CHANGELOG).hide()
++                    self.ui_notebook_details.set_current_page(TAB_DESC)
+                 else:
+                     self.textview_description.set_text(description)
+                     self.ui_notebook_details.get_nth_page(TAB_PACKAGES).show()
+@@ -1411,6 +1439,20 @@ class MintUpdate():
+                             model.set_value(iter, COL_TYPE, "flatpak-runtime" if fp_type == "runtime" else "flatpak-app")
+ 
+ 
++        if UPDATEAPPS_SUPPORT and os.path.isfile(updateappsUpdater.LOG_PATH):
++            with open(updateappsUpdater.LOG_PATH, "r") as f:
++                for entry in f:
++                    values = entry.strip("\n").split("::")
++                    if len(values) == 7:
++                        (date, time, kind, action, name, old_version, new_version) = values
++                        iter = model.insert_before(None, None)
++                        model.set_value(iter, COL_NAME, name)
++                        model.row_changed(model.get_path(iter), iter)
++                        model.set_value(iter, COL_DATE, "%s - %s" % (date, time))
++                        model.set_value(iter, COL_OLD_VER, old_version)
++                        model.set_value(iter, COL_NEW_VER, new_version)
++                        model.set_value(iter, COL_TYPE, "updateapps")
++
+         updates = apt_updates + cinnamon_updates + flatpak_updates
+ 
+         model.set_sort_column_id(COL_DATE, Gtk.SortType.DESCENDING)
+@@ -2127,6 +2169,11 @@ class MintUpdate():
+                 self.refreshing_flatpak = True
+                 self.refresh_flatpak_cache()
+ 
++            # updateapps
++            if UPDATEAPPS_SUPPORT:
++                self.refreshing_updateapps = True
++                self.refresh_updateapps_cache()
++
+         self.refresh_updates()
+ 
+     def _on_infobar_reboot(self, parent, response_id):
+@@ -2163,6 +2210,14 @@ class MintUpdate():
+                 print("-- Exception occurred fetching Cinnamon %ss:\n%s" % (spice_type, traceback.format_exc()))
+         self.refreshing_cinnamon = False
+ 
++    @_async
++    def refresh_updateapps_cache(self):
++        self.logger.write("Refreshing updateapps definitions")
++        try:
++            self.updateapps_updater.refresh()
++        finally:
++            self.refreshing_updateapps = False
++
+     @_async
+     def refresh_flatpak_cache(self):
+         self.logger.write("Refreshing cache for Flatpak updates")
+@@ -2251,7 +2306,7 @@ class MintUpdate():
+     @_async
+     def refresh_updates(self):
+         # Wait for all the caches to be refreshed
+-        while (self.refreshing_apt or self.refreshing_flatpak or self.refreshing_cinnamon):
++        while (self.refreshing_apt or self.refreshing_flatpak or self.refreshing_cinnamon or self.refreshing_updateapps):
+             time.sleep(1)
+ 
+         # Check presence of Mint layer
+@@ -2422,6 +2477,23 @@ class MintUpdate():
+                         num_visible += 1
+                         download_size += update.size
+ 
++                if UPDATEAPPS_SUPPORT and not is_self_update:
++                    blacklist = self.settings.get_strv("blacklisted-packages")
++
++                    self.updateapps_updater.fetch_updates()
++                    for update in self.updateapps_updater.updates:
++                        if update.app_id in blacklist or update.source_packages[0] in blacklist:
++                            continue
++                        title = update.name
++                        description = update.summary
++                        source = "updateapps"
++                        icon = "mintupdate-type-package-symbolic"
++                        tooltip = _("Application installed by updateapps")
++                        model_items.append((update, title, description, source, icon, f"7{update.app_id}", tooltip))
++
++                        num_software += 1
++                        num_visible += 1
++
+             # Updates found, update status message
+             self.show_updates_in_UI(num_visible, num_software, num_security, download_size, is_self_update, model_items)
+ 
+@@ -2430,6 +2502,10 @@ class MintUpdate():
+                 msg = _("Error checking for flatpak updates: %s") % self.flatpak_updater.error
+                 self.set_status_message(msg)
+ 
++            if UPDATEAPPS_SUPPORT and self.updateapps_updater.error is not None and not is_self_update:
++                self.logger.write("Could not check for updateapps updates: %s" % self.updateapps_updater.error)
++                self.set_status_message("updateapps: %s" % self.updateapps_updater.error)
++
+             # Check whether to display the mirror infobar
+             self.mirror_check()
+ 
+@@ -2447,6 +2523,46 @@ class MintUpdate():
+ 
+ ############## INSTALLATION #########
+ 
++    @_idle
++    def show_updateapps_progress(self, show):
++        # A dialog like aptkit's, so the main window keeps its list.
++        if not show:
++            if self.updateapps_dialog is not None:
++                self.updateapps_dialog.destroy()
++                self.updateapps_dialog = None
++            return
++        dialog = Gtk.Dialog(transient_for=self.ui_window, modal=True, title=_("Update Manager"))
++        dialog.set_border_width(6)
++        dialog.set_resizable(False)
++        dialog.set_deletable(False)
++        dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
++        dialog.connect("response", lambda d, r: self.updateapps_updater.cancel())
++        dialog.connect("delete-event", lambda *a: True)
++        hbox = Gtk.Box(spacing=12, border_width=6)
++        hbox.pack_start(Gtk.Image.new_from_icon_name("mintupdate-installing-symbolic", Gtk.IconSize.DIALOG), False, True, 0)
++        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
++        title = Gtk.Label(xalign=0)
++        title.set_markup("<b><big>%s</big></b>" % _("Updating applications"))
++        vbox.pack_start(title, False, True, 6)
++        self.updateapps_bar = Gtk.ProgressBar()
++        self.updateapps_bar.set_size_request(350, -1)
++        vbox.pack_start(self.updateapps_bar, False, True, 0)
++        self.updateapps_label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=50)
++        self.updateapps_label.set_markup("<small><i>%s</i></small>" % _("Starting"))
++        vbox.pack_start(self.updateapps_label, False, True, 0)
++        hbox.pack_start(vbox, True, True, 0)
++        dialog.get_content_area().pack_start(hbox, True, True, 0)
++        dialog.show_all()
++        self.updateapps_dialog = dialog
++
++    @_idle
++    def set_updateapps_progress(self, text, fraction):
++        if self.updateapps_dialog is None:
++            return
++        self.updateapps_label.set_markup("<small><i>%s</i></small>" % GLib.markup_escape_text(text))
++        self.updateapps_bar.set_fraction(fraction)
++        self.statusIcon.set_tooltip_text("%s: %s" % (_("Updating applications"), text))
++
+     def show_cinnamon_error(self, title, message):
+         Gdk.threads_add_idle(GLib.PRIORITY_DEFAULT_IDLE, self._show_cinnamon_error_cb, title, message)
+ 
+@@ -2515,6 +2631,16 @@ class MintUpdate():
+                     self.logger.write_error("Flatpak update failed %s" % self.flatpak_updater.error)
+                 refresh_needed = True
+ 
++            # Install updateapps apps
++            if len(self.updateapps) > 0:
++                self.show_updateapps_progress(True)
++                self.updateapps_updater.perform_updates(self.updateapps, self.set_updateapps_progress)
++                self.show_updateapps_progress(False)
++                if self.updateapps_updater.error is not None:
++                    self.logger.write_error("updateapps update failed: %s" % self.updateapps_updater.error)
++                    self.show_cinnamon_error(_("Some applications need attention"), self.updateapps_updater.error)
++                refresh_needed = True
++
+             # Install spices
+             if len(self.spices) > 0:
+                 self.set_status(_("Updating Cinnamon Spices"), _("Updating Cinnamon Spices"), "mintupdate-installing-symbolic", True)
+@@ -2558,6 +2684,7 @@ class MintUpdate():
+             self.packages = []
+             self.spices = []
+             self.flatpaks = []
++            self.updateapps = []
+             model = self.treeview.get_model()
+             iter = model.get_iter_first()
+             while iter is not None:
+@@ -2574,6 +2701,11 @@ class MintUpdate():
+                         self.logger.write("Will install flatpak " + str(update.ref_name))
+                         iter = model.iter_next(iter)
+                         continue
++                    elif update.type == "updateapps":
++                        self.updateapps.append(update)
++                        self.logger.write("Will install updateapps app " + update.app_id)
++                        iter = model.iter_next(iter)
++                        continue
+                     if update.type == "kernel":
+                         for pkg in update.package_names:
+                             if "-image-" in pkg:
+diff --git a/usr/lib/linuxmint/mintUpdate/updateappsUpdater.py b/usr/lib/linuxmint/mintUpdate/updateappsUpdater.py
+new file mode 100644
+index 0000000..cfa9416
+--- /dev/null
++++ b/usr/lib/linuxmint/mintUpdate/updateappsUpdater.py
+@@ -0,0 +1,221 @@
++#!/usr/bin/python3
++# Updates from updateapps (https://github.com/gnoling/updateapps): apps it
++# installs from upstream releases into the user's home. Driven by its
++# `--json` output; everything runs as the user.
++
++import datetime
++import json
++import os
++import subprocess
++import tempfile
++import threading
++
++from gi.repository import GLib
++
++LOG_PATH = os.path.join(GLib.get_home_dir(), '.linuxmint', 'mintupdate', 'updateapps-updates.log')
++CHECK_TIMEOUT = 300
++# Builds from source can take long; updateapps has its own per-build timeout.
++UPDATE_TIMEOUT = 4 * 3600
++
++
++def find_updateapps():
++    path = GLib.find_program_in_path("updateapps")
++    if path is None:
++        # Autostarted sessions may lack ~/.local/bin on PATH.
++        candidate = os.path.join(GLib.get_home_dir(), ".local", "bin", "updateapps")
++        if os.access(candidate, os.X_OK):
++            path = candidate
++    return path
++
++
++class UpdateappsUpdate():
++    def __init__(self, ev):
++        self.type = "updateapps"
++        self.app_id = ev["id"]
++        self.name = ev.get("name") or self.app_id
++        self.summary = ev.get("description", "")
++        self.description = self.summary
++        self.link = ev.get("homepage", "")
++        self.install_type = ev.get("install", "")
++        self.old_version = ev.get("previous", "")
++        self.new_version = ev.get("version", "")
++        # Sizes are unknown until download.
++        self.size = 0
++        self.real_source_name = self.app_id
++        self.source_name = self.app_id
++        self.display_name = self.name
++        self.source_packages = ["%s=%s" % (self.app_id, self.new_version)]
++        self.package_names = []
++        self.origin = "updateapps"
++
++
++class UpdateappsUpdater():
++    def __init__(self):
++        self.path = find_updateapps()
++        if self.path is None:
++            raise NotImplementedError("updateapps is not installed")
++        self.updates = []
++        self.error = None
++        self.proc = None
++
++    def _command(self, *args):
++        cmd = [self.path]
++        config = os.getenv("UPDATEAPPS_CONFIG")
++        if config:
++            cmd += ["--config", config]
++        return cmd + list(args)
++
++    def _run(self, args, timeout):
++        """Runs updateapps with --json; returns (events, stderr)."""
++        p = subprocess.run(self._command(*args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++                           stdin=subprocess.DEVNULL, timeout=timeout, text=True)
++        events = []
++        for line in p.stdout.splitlines():
++            try:
++                events.append(json.loads(line))
++            except ValueError:
++                pass
++        return events, p.stderr.strip()
++
++    def refresh(self):
++        """Fetches the latest definitions (the cache refresh)."""
++        try:
++            subprocess.run(self._command("repos", "pull"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
++                           stdin=subprocess.DEVNULL, timeout=60)
++        except Exception as e:
++            print("updateapps: repos pull failed:", str(e))
++
++    def fetch_updates(self):
++        self.updates = []
++        self.error = None
++        try:
++            events, stderr = self._run(["check", "--json"], CHECK_TIMEOUT)
++        except Exception as e:
++            self.error = str(e)
++            return
++        failed = []
++        for ev in events:
++            kind = ev.get("event")
++            if kind == "NewVersion":
++                # mintupdate's own Flatpak source covers these.
++                if ev.get("install") == "flatpak":
++                    continue
++                self.updates.append(UpdateappsUpdate(ev))
++            elif kind == "Failed":
++                failed.append("%s: %s" % (ev.get("name") or ev.get("id"), ev.get("message", "check failed")))
++        if failed:
++            self.error = "; ".join(failed)
++        elif not events and stderr:
++            self.error = stderr.splitlines()[-1]
++
++    def cancel(self):
++        """Stops a running update; updateapps finishes cleanly on SIGTERM."""
++        proc = self.proc
++        if proc is not None and proc.poll() is None:
++            proc.terminate()
++
++    def perform_updates(self, updates, progress=None):
++        """Installs the given updates, calling progress(text, fraction) as they
++        go; failures end up in self.error."""
++        self.error = None
++        if not updates:
++            return
++        by_id = {u.app_id: u for u in updates}
++        status = Progress(len(by_id))
++        problems = []
++        seen = False
++        try:
++            # stderr to a file: a full pipe would stall updateapps while we read stdout.
++            with tempfile.TemporaryFile(mode="w+") as errfile:
++                proc = self.proc = subprocess.Popen(self._command("update", "--exact", "--json", *by_id), stdout=subprocess.PIPE,
++                                        stderr=errfile, stdin=subprocess.DEVNULL, text=True, bufsize=1)
++                timer = threading.Timer(UPDATE_TIMEOUT, proc.kill)
++                timer.start()
++                try:
++                    for line in proc.stdout:
++                        try:
++                            ev = json.loads(line)
++                        except ValueError:
++                            continue
++                        seen = True
++                        kind = ev.get("event")
++                        update = by_id.get(ev.get("id"))
++                        if kind == "Installed" and update is not None:
++                            self._log(update, ev.get("version") or update.new_version)
++                        if kind in ("Failed", "ActionNeeded") or (kind == "Installed" and ev.get("message")):
++                            problems.append("%s: %s" % (ev.get("name") or ev.get("id"), ev.get("message", kind)))
++                        if status.feed(ev) and progress is not None:
++                            progress(status.text(), status.fraction())
++                    proc.wait()
++                finally:
++                    timer.cancel()
++                    self.proc = None
++                errfile.seek(0)
++                stderr = errfile.read().strip()
++        except Exception as e:
++            self.error = str(e)
++            return
++        if problems:
++            self.error = "\n".join(problems)
++        elif not seen and stderr:
++            self.error = stderr.splitlines()[-1]
++
++    def _log(self, update, version):
++        # Fields as in flatpak-updates.log, dates as in dpkg.log, for the history window.
++        try:
++            os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
++            now = datetime.datetime.now()
++            with open(LOG_PATH, "a") as f:
++                f.write("::".join([now.strftime("%Y-%m-%d"), now.strftime("%H:%M:%S"), "updateapps", "upgrade",
++                                   update.app_id, update.old_version or "-", version]) + "\n")
++        except OSError as e:
++            print("updateapps: could not write history:", str(e))
++
++
++class Progress():
++    """Turns update events into a status line and a fraction done."""
++
++    def __init__(self, total):
++        self.total = total
++        self.done = set()
++        self.partial = {}  # id -> fraction of its download
++        self.current = ""
++
++    def feed(self, ev):
++        """Takes one event; returns whether there's anything new to show."""
++        kind, app = ev.get("event"), ev.get("id")
++        name = ev.get("name") or app or ""
++        if ev.get("final"):
++            self.done.add(app)
++            self.partial.pop(app, None)
++            self.current = ""
++        elif kind == "Downloading":
++            total, got = ev.get("total", 0), ev.get("bytes", 0)
++            if total > 0:
++                self.partial[app] = got / total
++                self.current = "Downloading %s (%d%%)" % (name, got * 100 // total)
++            else:
++                self.current = "Downloading %s (%s)" % (name, GLib.format_size(got))
++        elif kind == "Extracting":
++            self.partial[app] = 1
++            self.current = "Installing %s" % name
++        elif kind == "Building":
++            self.current = "Building %s: %s" % (name, ev.get("message", ""))
++        elif kind == "Pending":
++            self.current = "%s waits for the system package install" % name
++        elif kind == "PostHooks":
++            self.current = "Finishing %s" % name
++        elif kind == "Finalizing":
++            self.current = ev.get("message", "")
++        else:
++            return False
++        return True
++
++    def text(self):
++        done = "%d of %d done" % (len(self.done), self.total)
++        return "%s: %s" % (done, self.current) if self.current else done
++
++    def fraction(self):
++        # A download is most of an app's work; installing it is the rest.
++        partial = sum(0.9 * f for f in self.partial.values())
++        return min(1.0, (len(self.done) + partial) / self.total)

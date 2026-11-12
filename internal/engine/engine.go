@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"sync"
@@ -170,6 +171,8 @@ type job struct {
 	lane   chan<- *build
 	log    []LogLine
 	prev   string
+	// Raw versions, for telling apart builds that share a display version.
+	prevVersion, newVersion, newDisplay string
 }
 
 // deferred is run's result for a parked job; finalize emits its final event.
@@ -183,6 +186,12 @@ func (j *job) logf(level int) func(string, ...any) {
 
 func (j *job) emit(ev Event) {
 	ev.AppID, ev.Name, ev.Description, ev.Previous = j.app.ID, j.app.Name, j.app.Description, j.prev
+	if j.prevVersion != "" && j.newVersion != j.prevVersion && j.newDisplay == j.prev && ev.Version == j.newDisplay {
+		// A rolling build ("continuous", "nightly") keeps its display version;
+		// a short hash of the real version tells the builds apart.
+		ev.Version = buildLabel(j.newDisplay, j.newVersion)
+		ev.Previous = buildLabel(j.prev, j.prevVersion)
+	}
 	j.events <- ev
 }
 
@@ -209,7 +218,7 @@ func (j *job) fail(version string, err error) EventKind {
 
 func (j *job) run(ctx context.Context) EventKind {
 	app, st := j.app, j.e.State.Get(j.app.ID)
-	j.prev = st.Display
+	j.prev, j.prevVersion = st.Display, st.Version
 	ctx = fetch.WithLogger(ctx, func(level int, format string, args ...any) { j.logf(level)(format, args...) })
 
 	if app.Blocked != "" {
@@ -243,6 +252,7 @@ func (j *job) run(ctx context.Context) EventKind {
 	if res.Display == "" {
 		res.Display = res.Version
 	}
+	j.newVersion, j.newDisplay = res.Version, res.Display
 	now := time.Now()
 	j.e.State.Update(app.ID, func(s *state.Entry) {
 		s.LastChecked = &now
@@ -405,4 +415,9 @@ func (j *job) markCurrent(res *source.Result) EventKind {
 		return j.fail(res.Display, err)
 	}
 	return j.finish(Event{Kind: Marked, Version: res.Display})
+}
+
+// buildLabel is display plus a short hash of version, as in "continuous-e29a7dd9".
+func buildLabel(display, version string) string {
+	return fmt.Sprintf("%s-%08x", display, crc32.ChecksumIEEE([]byte(version)))
 }

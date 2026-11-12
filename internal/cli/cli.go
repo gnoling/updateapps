@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -44,6 +45,8 @@ type flags struct {
 	force        bool
 	verbose      int
 	dryRun       bool
+	json         bool
+	exact        bool
 }
 
 // Main runs the CLI and returns the process exit code.
@@ -88,6 +91,8 @@ Naming a disabled app exactly runs it anyway.`,
 	pf.BoolVarP(&f.force, "force", "f", false, "ignore recorded versions and reinstall")
 	pf.CountVarP(&f.verbose, "verbose", "v", "show detail per app (-vv adds HTTP requests)")
 	pf.BoolVar(&f.dryRun, "dry-run", false, "resolve versions but download and record nothing")
+	pf.BoolVar(&f.exact, "exact", false, "update/check: arguments are app ids, matched exactly")
+	pf.BoolVar(&f.json, "json", false, "update/check: print one JSON object per finished app and one for the summary")
 
 	root.AddCommand(
 		&cobra.Command{
@@ -195,7 +200,11 @@ func reportDefErrors(errs []error) {
 func run(ctx context.Context, f *flags, mode engine.Mode, filters []string) error {
 	if cfg, err := loadConfig(f); err == nil && cfg.AutoPull && mode == engine.ModeUpdate && !f.dryRun {
 		// Best effort: a failed pull mustn't block the update.
-		pullRepos(ctx, cfg, nil, true)
+		out := io.Writer(os.Stdout)
+		if f.json {
+			out = os.Stderr
+		}
+		pullRepos(ctx, cfg, nil, true, out)
 	}
 	cfg, apps, defErrs, err := load(f)
 	if err != nil {
@@ -206,6 +215,9 @@ func run(ctx context.Context, f *flags, mode engine.Mode, filters []string) erro
 	reportDefErrors(defErrs)
 
 	selected := def.Select(apps, filters)
+	if f.exact {
+		selected = def.SelectIDs(apps, filters)
+	}
 	if len(selected) == 0 {
 		if len(filters) > 0 {
 			return &exitError{ExitConfig, "no apps match " + strings.Join(filters, ", ")}
@@ -239,8 +251,13 @@ func run(ctx context.Context, f *flags, mode engine.Mode, filters []string) erro
 	if err != nil {
 		return &exitError{ExitConfig, err.Error()}
 	}
-	r := &Renderer{Out: os.Stdout, Verbose: cfg.Verbose, Color: useColor(os.Stdout), Mode: mode, DryRun: f.dryRun}
-	sum := r.Drain(events)
+	var sum engine.Summary
+	if f.json {
+		sum = newJSONRenderer(os.Stdout, selected).Drain(events)
+	} else {
+		r := &Renderer{Out: os.Stdout, Verbose: cfg.Verbose, Color: useColor(os.Stdout), Mode: mode, DryRun: f.dryRun}
+		sum = r.Drain(events)
+	}
 
 	switch {
 	case len(defErrs) > 0:

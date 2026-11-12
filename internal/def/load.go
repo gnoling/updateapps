@@ -217,3 +217,19 @@ func Select(apps []*App, filters []string) []*App {
 	}
 	return out
 }
+
+// SelectIDs returns the apps whose id is one of ids, exactly, for callers
+// that pick apps from a list (a substring filter could catch others).
+func SelectIDs(apps []*App, ids []string) []*App {
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []*App
+	for _, a := range apps {
+		if want[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out
+}

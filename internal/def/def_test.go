@@ -190,6 +190,13 @@ func TestSelect(t *testing.T) {
 			t.Errorf("Select(%v) = %q, want %q", filters, got, want)
 		}
 	}
+	var exact []string
+	for _, a := range SelectIDs(apps, []string{"gear", "gearboy", "ryujinx"}) {
+		exact = append(exact, a.ID)
+	}
+	if got := strings.Join(exact, ","); got != "gearboy,ryujinx" {
+		t.Errorf("SelectIDs = %q", got)
+	}
 }
 
 func TestForgejoDefaultAsset(t *testing.T) {

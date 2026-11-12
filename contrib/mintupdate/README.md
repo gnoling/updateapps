@@ -1,0 +1,45 @@
+# updateapps in Linux Mint's Update Manager
+
+`mintupdate-7.1.4.patch` adds updateapps as a third update source to mintupdate,
+beside apt and Flatpak. mintupdate has no plugin interface, so this is a patch to its
+source package.
+
+What it does:
+
+- **Refresh** runs `updateapps repos pull`.
+- **Every list refresh** runs `updateapps check --json`. Each enabled app with a new
+  version becomes a row, with its description and homepage in the details pane. Apps with
+  `install: flatpak` are left to mintupdate's own Flatpak source.
+- **Install Updates** runs `updateapps update --exact --json <ids>` for the ticked rows,
+  as the user, after apt and Flatpak. A progress dialog shows what's downloading,
+  building or installing; Cancel stops updateapps, which records nothing it didn't
+  finish. Failures and install notices are shown in a dialog afterwards.
+- **History of Updates** lists them, from `~/.linuxmint/mintupdate/updateapps-updates.log`.
+- **The ignore menu** works on the app id: "current update" ignores `id=version`, "all
+  future" ignores `id`.
+
+The source is on when `updateapps` is on `PATH` or in `~/.local/bin`. Automatic upgrades
+(`mintupdate-cli`, as root) don't include it.
+
+## Build
+
+```sh
+apt-get source mintupdate
+cd mintupdate-7.1.4
+patch -p1 < .../contrib/mintupdate/mintupdate-7.1.4.patch
+dch --local +updateapps "Add updateapps as an update source."
+debuild -us -uc
+sudo apt install ../mintupdate_*+updateapps1_all.deb
+```
+
+A Mint release of mintupdate replaces the package. Apply the patch again to the new
+source, and refresh the patch if it no longer applies.
+
+## Notes
+
+- If the updateapps GUI runs too, set its `check_interval: off`, or each update is
+  announced twice.
+- A rolling build whose display version doesn't change (`continuous`, `nightly`) shows
+  with a short hash of its real version (`continuous-e29a7dd9`), so "ignore the current
+  update" ignores only that build.
+- For testing, `UPDATEAPPS_CONFIG` passes `--config` to every updateapps call.

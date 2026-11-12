@@ -126,7 +126,7 @@ instead. Its apps start disabled unless --default enabled says otherwise.`,
 			if err != nil {
 				return err
 			}
-			if pullRepos(cmd.Context(), cfg, []string{add.Name}, false) > 0 {
+			if pullRepos(cmd.Context(), cfg, []string{add.Name}, false, os.Stdout) > 0 {
 				return &exitError{code: ExitAppFailed}
 			}
 			return nil

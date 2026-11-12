@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,6 +30,7 @@ import (
 type fakeResolver struct {
 	url      string
 	version  func(id string) string
+	display  string
 	delay    time.Duration
 	fail     map[string]error
 	sha256   string
@@ -60,7 +62,7 @@ func (f *fakeResolver) Resolve(ctx context.Context, _ *fetch.Client, app *def.Ap
 	if f.version != nil {
 		v = f.version(app.ID)
 	}
-	res := &source.Result{Version: v, URL: f.url + "/" + app.ID, Filename: app.ID, SHA256: f.sha256}
+	res := &source.Result{Version: v, Display: f.display, URL: f.url + "/" + app.ID, Filename: app.ID, SHA256: f.sha256}
 	if f.sized && strings.HasSuffix(app.ID, ".deb") {
 		res.Size = int64(len(debFor(app.ID)))
 	}
@@ -789,5 +791,33 @@ func TestBuildTimeoutAndCancel(t *testing.T) {
 	finals, sum := h.run(t, ctx, []*def.App{app}, Options{Jobs: 1})
 	if ev := finals["slow"]; ev.Kind != Skipped || sum.Failed != 0 || time.Since(start) > 10*time.Second {
 		t.Errorf("cancel: %s %q after %s", ev.Kind, ev.Message, time.Since(start))
+	}
+}
+
+func TestRollingBuildsGetDistinctLabels(t *testing.T) {
+	h := newHarness(t)
+	h.resolver.display = "continuous"
+	h.resolver.version = func(string) string { return "continuous|2026-11-01" }
+	finals, _ := h.run(t, context.Background(), h.apps("a"), Options{Jobs: 1})
+	if finals["a"].Version != "continuous" {
+		t.Errorf("first install = %q, want plain display", finals["a"].Version)
+	}
+
+	h.resolver.version = func(string) string { return "continuous|2026-11-08" }
+	for _, mode := range []Mode{ModeCheck, ModeUpdate} {
+		finals, _ = h.run(t, context.Background(), h.apps("a"), Options{Jobs: 1, Mode: mode})
+		ev := finals["a"]
+		want := fmt.Sprintf("continuous-%08x", crc32.ChecksumIEEE([]byte("continuous|2026-11-08")))
+		wantPrev := fmt.Sprintf("continuous-%08x", crc32.ChecksumIEEE([]byte("continuous|2026-11-01")))
+		if ev.Version != want || ev.Previous != wantPrev {
+			t.Errorf("mode %v: %q -> %q, want %q -> %q", mode, ev.Previous, ev.Version, wantPrev, want)
+		}
+	}
+	if e := h.reopened(t).Get("a"); e.Display != "continuous" {
+		t.Errorf("recorded display = %q; the label is for events only", e.Display)
+	}
+	finals, _ = h.run(t, context.Background(), h.apps("a"), Options{Jobs: 1})
+	if finals["a"].Kind != UpToDate || finals["a"].Version != "continuous" {
+		t.Errorf("up to date: %+v", finals["a"])
 	}
 }

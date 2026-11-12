@@ -93,7 +93,12 @@ or write outside your apps directories.
 
 A filter is a case-insensitive substring of an app's id, name or repo/URL. Flags:
 `-f` reinstall, `-v`/`-vv` detail, `--dry-run`, `-j N` parallel jobs, `--config FILE`,
-`--defs DIR`. Exit status: 0 fine, 1 an app failed, 2 a config or definition problem.
+`--defs DIR`, `--exact` (arguments are app ids, matched exactly), `--json` (one JSON
+object per finished app and one for the summary, for other front ends). Exit status: 0
+fine, 1 an app failed, 2 a config or definition problem.
+
+`contrib/mintupdate/` has a patch that makes Linux Mint's Update Manager list and install
+updateapps updates beside apt and Flatpak.
 
 ## GUI
 
