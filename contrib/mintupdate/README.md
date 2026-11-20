@@ -7,7 +7,8 @@ source package.
 What it does:
 
 - **Refresh** runs `updateapps repos pull`.
-- **Every list refresh** runs `updateapps check --json`. Each enabled app with a new
+- **Every list refresh** runs `updateapps check --json`, alongside apt's and Flatpak's
+  refresh rather than after them. Each enabled app with a new
   version becomes a row, with its description and homepage in the details pane. Apps with
   `install: flatpak` are left to mintupdate's own Flatpak source.
 - **Install Updates** runs `updateapps update --exact --json <ids>` for the ticked rows,
@@ -31,6 +32,25 @@ dch --local +updateapps "Add updateapps as an update source."
 debuild -us -uc
 sudo apt install ../mintupdate_*+updateapps1_all.deb
 ```
+
+### What was built
+
+| | |
+|---|---|
+| Base | `mintupdate` 7.1.4, from Linux Mint "zena" (`apt-get source mintupdate`) |
+| Local version | `7.1.4+updateapps3`, built 2026-11-13 |
+| Build needs | `devscripts`, plus `debhelper`, `python3`, `dh-python` (`sudo apt build-dep mintupdate`) |
+
+The patch in this folder, applied to the pristine 7.1.4 source, gives exactly the tree that
+`+updateapps3` was built from (checked 2026-11-20); only `debian/changelog` differs, and `dch` writes
+that. The three local revisions were:
+
+- `+updateapps1`: add updateapps as an update source.
+- `+updateapps2`: progress dialog with Cancel while updating; tell rolling builds apart.
+- `+updateapps3`: check in the background while apt and Flatpak refresh.
+
+`dch --local +updateapps` numbers the revision itself, so a rebuild from clean source comes out as
+`+updateapps1`; use `dch -v 7.1.4+updateapps3` to match the installed package.
 
 A Mint release of mintupdate replaces the package. Apply the patch again to the new
 source, and refresh the patch if it no longer applies.

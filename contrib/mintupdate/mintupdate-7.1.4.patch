@@ -1,5 +1,5 @@
 diff --git a/usr/lib/linuxmint/mintUpdate/mintUpdate.py b/usr/lib/linuxmint/mintUpdate/mintUpdate.py
-index 9ca870f..49a382a 100755
+index 9ca870f..af5902c 100755
 --- a/usr/lib/linuxmint/mintUpdate/mintUpdate.py
 +++ b/usr/lib/linuxmint/mintUpdate/mintUpdate.py
 @@ -56,8 +56,17 @@ except Exception as e:
@@ -20,13 +20,7 @@ index 9ca870f..49a382a 100755
  
  # import AUTOMATIONS dict
  with open("/usr/share/linuxmint/mintupdate/automation/index.json") as f:
-@@ -182,11 +191,14 @@ class MintUpdate():
-         self.refreshing_apt = False
-         self.refreshing_flatpak = False
-         self.refreshing_cinnamon = False
-+        self.refreshing_updateapps = False
-         self.auto_refresh_is_alive = False
-         self.hidden = True # whether the window is hidden or not
+@@ -187,6 +196,8 @@ class MintUpdate():
          self.packages = [] # packages selected for update
          self.flatpaks = [] # flatpaks selected for update
          self.spices = [] # spices selected for update
@@ -35,7 +29,7 @@ index 9ca870f..49a382a 100755
          self.inhibit_cookie = 0
          self.logger = logger.Logger()
          self.cache_monitor = None
-@@ -524,6 +536,15 @@ class MintUpdate():
+@@ -524,6 +535,15 @@ class MintUpdate():
                      self.flatpak_updater = None
                      FLATPAK_SUPPORT = False
  
@@ -51,7 +45,7 @@ index 9ca870f..49a382a 100755
              if self.settings.get_boolean("show-welcome-page"):
                  self.show_welcome_page()
              else:
-@@ -914,6 +935,13 @@ class MintUpdate():
+@@ -914,6 +934,13 @@ class MintUpdate():
                      self.ui_notebook_details.get_nth_page(TAB_CHANGELOG).hide()
                      self.ui_notebook_details.set_current_page(TAB_DESC)
                      self.display_package_list(update, is_flatpak=True)
@@ -65,7 +59,7 @@ index 9ca870f..49a382a 100755
                  else:
                      self.textview_description.set_text(description)
                      self.ui_notebook_details.get_nth_page(TAB_PACKAGES).show()
-@@ -1411,6 +1439,20 @@ class MintUpdate():
+@@ -1411,6 +1438,20 @@ class MintUpdate():
                              model.set_value(iter, COL_TYPE, "flatpak-runtime" if fp_type == "runtime" else "flatpak-app")
  
  
@@ -86,43 +80,18 @@ index 9ca870f..49a382a 100755
          updates = apt_updates + cinnamon_updates + flatpak_updates
  
          model.set_sort_column_id(COL_DATE, Gtk.SortType.DESCENDING)
-@@ -2127,6 +2169,11 @@ class MintUpdate():
-                 self.refreshing_flatpak = True
-                 self.refresh_flatpak_cache()
+@@ -2092,6 +2133,10 @@ class MintUpdate():
+         self.inhibit_pm("Checking for updates")
+         self.cache_monitor.pause()
  
-+            # updateapps
-+            if UPDATEAPPS_SUPPORT:
-+                self.refreshing_updateapps = True
-+                self.refresh_updateapps_cache()
++        if UPDATEAPPS_SUPPORT:
++            # Runs while apt and Flatpak refresh; the list waits for it.
++            self.updateapps_updater.start_check(pull=refresh_cache)
 +
-         self.refresh_updates()
- 
-     def _on_infobar_reboot(self, parent, response_id):
-@@ -2163,6 +2210,14 @@ class MintUpdate():
-                 print("-- Exception occurred fetching Cinnamon %ss:\n%s" % (spice_type, traceback.format_exc()))
-         self.refreshing_cinnamon = False
- 
-+    @_async
-+    def refresh_updateapps_cache(self):
-+        self.logger.write("Refreshing updateapps definitions")
-+        try:
-+            self.updateapps_updater.refresh()
-+        finally:
-+            self.refreshing_updateapps = False
-+
-     @_async
-     def refresh_flatpak_cache(self):
-         self.logger.write("Refreshing cache for Flatpak updates")
-@@ -2251,7 +2306,7 @@ class MintUpdate():
-     @_async
-     def refresh_updates(self):
-         # Wait for all the caches to be refreshed
--        while (self.refreshing_apt or self.refreshing_flatpak or self.refreshing_cinnamon):
-+        while (self.refreshing_apt or self.refreshing_flatpak or self.refreshing_cinnamon or self.refreshing_updateapps):
-             time.sleep(1)
- 
-         # Check presence of Mint layer
-@@ -2422,6 +2477,23 @@ class MintUpdate():
+         if self.reboot_required:
+             #Updated UI text from 'Reboot' to 'Restart' for consistency with Cinnamon.
+             #Internal variables (like reboot_required) left unchanged for compatibility.
+@@ -2422,6 +2467,23 @@ class MintUpdate():
                          num_visible += 1
                          download_size += update.size
  
@@ -146,7 +115,7 @@ index 9ca870f..49a382a 100755
              # Updates found, update status message
              self.show_updates_in_UI(num_visible, num_software, num_security, download_size, is_self_update, model_items)
  
-@@ -2430,6 +2502,10 @@ class MintUpdate():
+@@ -2430,6 +2492,10 @@ class MintUpdate():
                  msg = _("Error checking for flatpak updates: %s") % self.flatpak_updater.error
                  self.set_status_message(msg)
  
@@ -157,7 +126,7 @@ index 9ca870f..49a382a 100755
              # Check whether to display the mirror infobar
              self.mirror_check()
  
-@@ -2447,6 +2523,46 @@ class MintUpdate():
+@@ -2447,6 +2513,46 @@ class MintUpdate():
  
  ############## INSTALLATION #########
  
@@ -204,7 +173,7 @@ index 9ca870f..49a382a 100755
      def show_cinnamon_error(self, title, message):
          Gdk.threads_add_idle(GLib.PRIORITY_DEFAULT_IDLE, self._show_cinnamon_error_cb, title, message)
  
-@@ -2515,6 +2631,16 @@ class MintUpdate():
+@@ -2515,6 +2621,16 @@ class MintUpdate():
                      self.logger.write_error("Flatpak update failed %s" % self.flatpak_updater.error)
                  refresh_needed = True
  
@@ -221,7 +190,7 @@ index 9ca870f..49a382a 100755
              # Install spices
              if len(self.spices) > 0:
                  self.set_status(_("Updating Cinnamon Spices"), _("Updating Cinnamon Spices"), "mintupdate-installing-symbolic", True)
-@@ -2558,6 +2684,7 @@ class MintUpdate():
+@@ -2558,6 +2674,7 @@ class MintUpdate():
              self.packages = []
              self.spices = []
              self.flatpaks = []
@@ -229,7 +198,7 @@ index 9ca870f..49a382a 100755
              model = self.treeview.get_model()
              iter = model.get_iter_first()
              while iter is not None:
-@@ -2574,6 +2701,11 @@ class MintUpdate():
+@@ -2574,6 +2691,11 @@ class MintUpdate():
                          self.logger.write("Will install flatpak " + str(update.ref_name))
                          iter = model.iter_next(iter)
                          continue
@@ -243,10 +212,10 @@ index 9ca870f..49a382a 100755
                              if "-image-" in pkg:
 diff --git a/usr/lib/linuxmint/mintUpdate/updateappsUpdater.py b/usr/lib/linuxmint/mintUpdate/updateappsUpdater.py
 new file mode 100644
-index 0000000..cfa9416
+index 0000000..a67c4e4
 --- /dev/null
 +++ b/usr/lib/linuxmint/mintUpdate/updateappsUpdater.py
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,238 @@
 +#!/usr/bin/python3
 +# Updates from updateapps (https://github.com/gnoling/updateapps): apps it
 +# installs from upstream releases into the user's home. Driven by its
@@ -306,6 +275,7 @@ index 0000000..cfa9416
 +        self.updates = []
 +        self.error = None
 +        self.proc = None
++        self.checking = None
 +
 +    def _command(self, *args):
 +        cmd = [self.path]
@@ -326,6 +296,20 @@ index 0000000..cfa9416
 +                pass
 +        return events, p.stderr.strip()
 +
++    def start_check(self, pull=False):
++        """Checks in the background, so it overlaps apt's and Flatpak's refresh;
++        fetch_updates collects the result. pull fetches definitions first."""
++        if self.checking is not None and self.checking.is_alive():
++            return
++        self.checking = threading.Thread(target=self._check, args=(pull,), daemon=True)
++        self.checking.start()
++
++    def fetch_updates(self):
++        """Waits for the check start_check began, starting one if none is running."""
++        self.start_check()
++        self.checking.join()
++        self.checking = None
++
 +    def refresh(self):
 +        """Fetches the latest definitions (the cache refresh)."""
 +        try:
@@ -334,7 +318,9 @@ index 0000000..cfa9416
 +        except Exception as e:
 +            print("updateapps: repos pull failed:", str(e))
 +
-+    def fetch_updates(self):
++    def _check(self, pull):
++        if pull:
++            self.refresh()
 +        self.updates = []
 +        self.error = None
 +        try:
