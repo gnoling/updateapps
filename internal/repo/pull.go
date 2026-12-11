@@ -104,9 +104,18 @@ func Pull(ctx context.Context, c *fetch.Client, cfg *config.Config, r config.Rep
 	if _, err := os.Stat(dest); err == nil && metaErr != nil {
 		return nil, fmt.Errorf("%s exists and wasn't fetched by updateapps; move it or rename the repository", dest)
 	}
-	var headers map[string]string
+	headers := map[string]string{}
+	if r.TokenFile != "" {
+		token, err := os.ReadFile(r.TokenFile)
+		if err != nil {
+			return nil, fmt.Errorf("token_file: %w", err)
+		}
+		// Forgejo, Gitea, GitLab and GitHub all take Bearer. net/http drops it
+		// when redirected to another domain.
+		headers["Authorization"] = "Bearer " + strings.TrimSpace(string(token))
+	}
 	if metaErr == nil && meta.ETag != "" && meta.URL == archive {
-		headers = map[string]string{"If-None-Match": meta.ETag}
+		headers["If-None-Match"] = meta.ETag
 	}
 	if err := os.MkdirAll(cfg.Definitions, 0o755); err != nil {
 		return nil, err

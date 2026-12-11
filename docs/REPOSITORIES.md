@@ -34,6 +34,9 @@ repositories:                 # read in order; a later one wins on the same id
   - name: private
     url: https://github.com/me/my-private-definitions   # a GitHub token reaches private repos
     trusted: true
+  - name: home
+    url: https://git.example.org/me/definitions
+    token_file: ~/.config/forgejo/token   # a file holding an access token, for private repos off GitHub
   - name: local               # exists regardless; listed here only to trust it
     trusted: true
 

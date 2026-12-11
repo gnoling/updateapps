@@ -136,6 +136,7 @@ instead. Its apps start disabled unless --default enabled says otherwise.`,
 	fl.StringVar(&add.URL, "url", "", "where to fetch it from")
 	fl.StringVar(&add.Path, "path", "", "a folder of your own, instead of a url")
 	fl.StringVar(&add.Branch, "branch", "", "branch to fetch (default: the host's)")
+	fl.StringVar(&add.TokenFile, "token-file", "", "file holding an access token, for a private repository off GitHub")
 	fl.StringVar(&add.Default, "default", "disabled", "whether its apps start enabled or disabled")
 	fl.BoolVar(&add.Trusted, "trusted", false, "trust it (asks first)")
 	fl.BoolVar(&yes, "yes", false, "don't ask before trusting")

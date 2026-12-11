@@ -39,6 +39,9 @@ type Repository struct {
 	// user's.
 	URL    string `yaml:"url"`
 	Branch string `yaml:"branch"` // default: the host's default branch (main elsewhere)
+	// TokenFile holds an access token sent to URL's host, for private
+	// repositories off GitHub. A file, so the config holds no secret.
+	TokenFile string `yaml:"token_file"`
 	// Path relocates a user-managed repository (a git checkout, say). Never
 	// written to.
 	Path string `yaml:"path"`
@@ -182,6 +185,7 @@ func Load(path string) (*Config, error) {
 	for i := range c.Repositories {
 		r := &c.Repositories[i]
 		r.Path = expandHome(r.Path, home)
+		r.TokenFile = expandHome(r.TokenFile, home)
 		switch {
 		case r.Name == "" || strings.ContainsAny(r.Name, `/\ `) || strings.HasPrefix(r.Name, "."):
 			return nil, fmt.Errorf("repositories[%d]: name %q must be a simple word (it names a folder and prefixes ids)", i, r.Name)
@@ -189,6 +193,8 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("repositories: two are named %q", r.Name)
 		case r.URL != "" && r.Path != "":
 			return nil, fmt.Errorf("repository %s: set url or path, not both", r.Name)
+		case r.TokenFile != "" && !strings.HasPrefix(strings.ToLower(r.URL), "https://"):
+			return nil, fmt.Errorf("repository %s: token_file needs an https:// url", r.Name)
 		case r.Default != "" && r.Default != "enabled" && r.Default != "disabled":
 			return nil, fmt.Errorf("repository %s: default must be enabled or disabled", r.Name)
 		}

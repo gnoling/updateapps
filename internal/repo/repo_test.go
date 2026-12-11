@@ -269,6 +269,37 @@ func TestPull(t *testing.T) {
 	}
 }
 
+func TestPullWithTokenFile(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer s3cret" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Write(gitArchive("c0ffee0000000000000000000000000000000000", map[string]string{"apps.d/a.yaml": plain}))
+	}))
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(file, []byte("s3cret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := config.Repository{Name: "home", URL: srv.URL + "/me/defs"}
+	cfg := cfgWith(t, r)
+	client := fetch.New("")
+	client.HTTP = srv.Client()
+
+	if _, err := Pull(context.Background(), client, cfg, r); err == nil {
+		t.Error("a private repository should refuse a pull without a token")
+	}
+	r.TokenFile = file + ".missing"
+	if _, err := Pull(context.Background(), client, cfg, r); err == nil || !strings.Contains(err.Error(), "token_file") {
+		t.Errorf("missing token file: err=%v", err)
+	}
+	r.TokenFile = file
+	if change, err := Pull(context.Background(), client, cfg, r); err != nil || strings.Join(change.Added, ",") != "a" {
+		t.Errorf("with a token: %+v err=%v", change, err)
+	}
+}
+
 // Everything lives in apps.d/<repository>/: fetched ones hold just the
 // definitions (not a copy of the upstream tree), local always exists and wins,
 // and a pull never replaces a folder it didn't fetch.

@@ -338,6 +338,7 @@ func (e *Editor) AddRepository(r Repository) error {
 		set   bool
 	}{
 		{"url", r.URL, r.URL != ""}, {"path", r.Path, r.Path != ""}, {"branch", r.Branch, r.Branch != ""},
+		{"token_file", r.TokenFile, r.TokenFile != ""},
 		{"default", r.Default, r.Default != ""}, {"trusted", r.Trusted, r.Trusted},
 	} {
 		if f.set {
