@@ -1,6 +1,6 @@
 # updateapps in Linux Mint's Update Manager
 
-`mintupdate-7.1.4.patch` adds updateapps as a third update source to mintupdate,
+`mintupdate-7.1.4.1.patch` adds updateapps as a third update source to mintupdate,
 beside apt and Flatpak. mintupdate has no plugin interface, so this is a patch to its
 source package.
 
@@ -26,8 +26,8 @@ The source is on when `updateapps` is on `PATH` or in `~/.local/bin`. Automatic 
 
 ```sh
 apt-get source mintupdate
-cd mintupdate-7.1.4
-patch -p1 < .../contrib/mintupdate/mintupdate-7.1.4.patch
+cd mintupdate-7.1.4.1
+patch -p1 --no-backup-if-mismatch < .../contrib/mintupdate/mintupdate-7.1.4.1.patch
 dch --local +updateapps "Add updateapps as an update source."
 debuild -us -uc
 sudo apt install ../mintupdate_*+updateapps1_all.deb
@@ -37,20 +37,20 @@ sudo apt install ../mintupdate_*+updateapps1_all.deb
 
 | | |
 |---|---|
-| Base | `mintupdate` 7.1.4, from Linux Mint "zena" (`apt-get source mintupdate`) |
-| Local version | `7.1.4+updateapps3`, built 2026-11-13 |
+| Base | `mintupdate` 7.1.4.1 (`apt-get source mintupdate`) |
+| Local version | `7.1.4.1+updateapps1`, built 2026-12-15 |
 | Build needs | `devscripts`, plus `debhelper`, `python3`, `dh-python` (`sudo apt build-dep mintupdate`) |
 
-The patch in this folder, applied to the pristine 7.1.4 source, gives exactly the tree that
-`+updateapps3` was built from (checked 2026-11-20); only `debian/changelog` differs, and `dch` writes
-that. The three local revisions were:
+The patch in this folder, applied to the pristine 7.1.4.1 source, gives the tree that
+`+updateapps1` was built from; only `debian/changelog` differs. Built from 7.1.4 before:
 
-- `+updateapps1`: add updateapps as an update source.
-- `+updateapps2`: progress dialog with Cancel while updating; tell rolling builds apart.
-- `+updateapps3`: check in the background while apt and Flatpak refresh.
+- `7.1.4+updateapps1`: add updateapps as an update source.
+- `7.1.4+updateapps2`: progress dialog with Cancel while updating; tell rolling builds apart.
+- `7.1.4+updateapps3`: check in the background while apt and Flatpak refresh.
 
-`dch --local +updateapps` numbers the revision itself, so a rebuild from clean source comes out as
-`+updateapps1`; use `dch -v 7.1.4+updateapps3` to match the installed package.
+7.1.4.1 took the `+updateapps3` patch unchanged (line offsets only). Name the version with
+`dch -v <upstream>+updateapps<n>`: Mint's plain version sorts above `7.1.4+updateappsN`.
+`--no-backup-if-mismatch` keeps `patch` from leaving `.orig` files in the tree on offsets.
 
 A Mint release of mintupdate replaces the package. Apply the patch again to the new
 source, and refresh the patch if it no longer applies.

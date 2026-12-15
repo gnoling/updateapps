@@ -1,8 +1,8 @@
 diff --git a/usr/lib/linuxmint/mintUpdate/mintUpdate.py b/usr/lib/linuxmint/mintUpdate/mintUpdate.py
-index 9ca870f..af5902c 100755
+index 24510a3..5ea5a48 100755
 --- a/usr/lib/linuxmint/mintUpdate/mintUpdate.py
 +++ b/usr/lib/linuxmint/mintUpdate/mintUpdate.py
-@@ -56,8 +56,17 @@ except Exception as e:
+@@ -55,8 +55,17 @@ except Exception as e:
      if os.getenv("DEBUG"):
          print("No flatpak update support:\n%s" % traceback.format_exc())
  
@@ -20,7 +20,7 @@ index 9ca870f..af5902c 100755
  
  # import AUTOMATIONS dict
  with open("/usr/share/linuxmint/mintupdate/automation/index.json") as f:
-@@ -187,6 +196,8 @@ class MintUpdate():
+@@ -186,6 +195,8 @@ class MintUpdate():
          self.packages = [] # packages selected for update
          self.flatpaks = [] # flatpaks selected for update
          self.spices = [] # spices selected for update
@@ -29,7 +29,7 @@ index 9ca870f..af5902c 100755
          self.inhibit_cookie = 0
          self.logger = logger.Logger()
          self.cache_monitor = None
-@@ -524,6 +535,15 @@ class MintUpdate():
+@@ -523,6 +534,15 @@ class MintUpdate():
                      self.flatpak_updater = None
                      FLATPAK_SUPPORT = False
  
@@ -45,7 +45,7 @@ index 9ca870f..af5902c 100755
              if self.settings.get_boolean("show-welcome-page"):
                  self.show_welcome_page()
              else:
-@@ -914,6 +934,13 @@ class MintUpdate():
+@@ -913,6 +933,13 @@ class MintUpdate():
                      self.ui_notebook_details.get_nth_page(TAB_CHANGELOG).hide()
                      self.ui_notebook_details.set_current_page(TAB_DESC)
                      self.display_package_list(update, is_flatpak=True)
@@ -59,7 +59,7 @@ index 9ca870f..af5902c 100755
                  else:
                      self.textview_description.set_text(description)
                      self.ui_notebook_details.get_nth_page(TAB_PACKAGES).show()
-@@ -1411,6 +1438,20 @@ class MintUpdate():
+@@ -1410,6 +1437,20 @@ class MintUpdate():
                              model.set_value(iter, COL_TYPE, "flatpak-runtime" if fp_type == "runtime" else "flatpak-app")
  
  
@@ -80,7 +80,7 @@ index 9ca870f..af5902c 100755
          updates = apt_updates + cinnamon_updates + flatpak_updates
  
          model.set_sort_column_id(COL_DATE, Gtk.SortType.DESCENDING)
-@@ -2092,6 +2133,10 @@ class MintUpdate():
+@@ -2089,6 +2130,10 @@ class MintUpdate():
          self.inhibit_pm("Checking for updates")
          self.cache_monitor.pause()
  
@@ -91,7 +91,7 @@ index 9ca870f..af5902c 100755
          if self.reboot_required:
              #Updated UI text from 'Reboot' to 'Restart' for consistency with Cinnamon.
              #Internal variables (like reboot_required) left unchanged for compatibility.
-@@ -2422,6 +2467,23 @@ class MintUpdate():
+@@ -2419,6 +2464,23 @@ class MintUpdate():
                          num_visible += 1
                          download_size += update.size
  
@@ -115,7 +115,7 @@ index 9ca870f..af5902c 100755
              # Updates found, update status message
              self.show_updates_in_UI(num_visible, num_software, num_security, download_size, is_self_update, model_items)
  
-@@ -2430,6 +2492,10 @@ class MintUpdate():
+@@ -2427,6 +2489,10 @@ class MintUpdate():
                  msg = _("Error checking for flatpak updates: %s") % self.flatpak_updater.error
                  self.set_status_message(msg)
  
@@ -126,7 +126,7 @@ index 9ca870f..af5902c 100755
              # Check whether to display the mirror infobar
              self.mirror_check()
  
-@@ -2447,6 +2513,46 @@ class MintUpdate():
+@@ -2444,6 +2510,46 @@ class MintUpdate():
  
  ############## INSTALLATION #########
  
@@ -173,7 +173,7 @@ index 9ca870f..af5902c 100755
      def show_cinnamon_error(self, title, message):
          Gdk.threads_add_idle(GLib.PRIORITY_DEFAULT_IDLE, self._show_cinnamon_error_cb, title, message)
  
-@@ -2515,6 +2621,16 @@ class MintUpdate():
+@@ -2512,6 +2618,16 @@ class MintUpdate():
                      self.logger.write_error("Flatpak update failed %s" % self.flatpak_updater.error)
                  refresh_needed = True
  
@@ -190,7 +190,7 @@ index 9ca870f..af5902c 100755
              # Install spices
              if len(self.spices) > 0:
                  self.set_status(_("Updating Cinnamon Spices"), _("Updating Cinnamon Spices"), "mintupdate-installing-symbolic", True)
-@@ -2558,6 +2674,7 @@ class MintUpdate():
+@@ -2555,6 +2671,7 @@ class MintUpdate():
              self.packages = []
              self.spices = []
              self.flatpaks = []
@@ -198,7 +198,7 @@ index 9ca870f..af5902c 100755
              model = self.treeview.get_model()
              iter = model.get_iter_first()
              while iter is not None:
-@@ -2574,6 +2691,11 @@ class MintUpdate():
+@@ -2571,6 +2688,11 @@ class MintUpdate():
                          self.logger.write("Will install flatpak " + str(update.ref_name))
                          iter = model.iter_next(iter)
                          continue
