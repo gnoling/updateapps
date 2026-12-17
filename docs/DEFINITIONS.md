@@ -19,12 +19,14 @@ install:
 ```
 
 Other top-level keys: `enabled: false` (runs only when named), `notes:` (why a pattern is
-odd, what upstream changed), `notice:` (printed as ACTION NEEDED after an install),
+odd, what upstream changed), `setup:` (what a new install needs from you: game data, a
+BIOS, where they go; shown after the first install only, and in the GUI's details),
+`notice:` (printed as ACTION NEEDED after every install),
 `post:` (shell hooks), `insecure: true` (skip TLS verification), `homepage:` (the project's
 page, for the GUI's Homepage button; git-hosted sources and Flathub apps have one already).
 `desktop:` shapes the app's menu launcher, or turns it off; see [DESKTOP.md](DESKTOP.md).
 
-`${APPDIR}`, `${APPIMAGEDIR}`, `${HOME}` and `${name}` (the id) expand in `dest` and `notice`.
+`${APPDIR}`, `${APPIMAGEDIR}`, `${HOME}` and `${name}` (the id) expand in `dest`, `notice` and `setup`.
 
 Check your work with `updateapps --defs DIR validate` and `updateapps --defs DIR check ID -v`.
 Unknown keys are errors, so typos don't pass silently. [examples/apps.d](../examples/apps.d)

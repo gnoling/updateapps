@@ -34,7 +34,8 @@ func TestOutputMatchesBashFormat(t *testing.T) {
 		engine.Event{Kind: engine.Downloading, Name: "ignored", Bytes: 5, Total: 10},
 		engine.Event{Kind: engine.UpToDate, Final: true, Name: "quiet", Version: "v1"},
 		engine.Event{Kind: engine.Installed, Final: true, Name: "gearboy", Version: "v3.7.1", Description: "Game Boy emulator",
-			Log: []engine.LogLine{{Level: 1, Text: "hidden without -v"}}},
+			Setup: "Needs a BIOS.\nIt goes in bios/.\n",
+			Log:   []engine.LogLine{{Level: 1, Text: "hidden without -v"}}},
 		engine.Event{Kind: engine.Installed, Final: true, Name: "LADXHD", Version: "v1.6.2", Description: "Link's Awakening DX HD remake",
 			Message: "run /home/u/apps/ladxhd/Patcher-Lite\nchoose platform Linux + target OpenGL, then delete the patcher when done"},
 		engine.Event{Kind: engine.Failed, Final: true, Name: "fbneo", Message: "download failed: 502 Bad Gateway", Err: errors.New("x")},
@@ -42,6 +43,8 @@ func TestOutputMatchesBashFormat(t *testing.T) {
 		engine.Event{Kind: engine.RunFinished, Summary: &engine.Summary{Total: 118, Updated: 7, Failed: 1, Elapsed: 72 * time.Second}},
 	)
 	want := `gearboy (v3.7.1) — Game Boy emulator
+  SETUP: Needs a BIOS.
+  It goes in bios/.
 LADXHD (v1.6.2) — Link's Awakening DX HD remake ** ACTION NEEDED: run /home/u/apps/ladxhd/Patcher-Lite
   choose platform Linux + target OpenGL, then delete the patcher when done
 fbneo ** download failed: 502 Bad Gateway

@@ -157,5 +157,5 @@ func (j *job) settle(ctx context.Context, p *parked, o install.Outcome) EventKin
 		j.logf(1)("already at this version; recorded without reinstalling")
 		return j.finish(Event{Kind: UpToDate, Version: res.Display})
 	}
-	return j.finish(Event{Kind: Installed, Version: res.Display, Message: app.Notice})
+	return j.finish(Event{Kind: Installed, Version: res.Display, Message: app.Notice, Setup: j.setup()})
 }

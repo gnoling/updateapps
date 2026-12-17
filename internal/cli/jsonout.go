@@ -20,6 +20,7 @@ type jsonEvent struct {
 	Version     string `json:"version,omitempty"`
 	Previous    string `json:"previous,omitempty"`
 	Message     string `json:"message,omitempty"`
+	Setup       string `json:"setup,omitempty"` // what a first install still needs from the user
 	Homepage    string `json:"homepage,omitempty"`
 	Install     string `json:"install,omitempty"` // install type, e.g. file, deb, flatpak
 	Category    string `json:"category,omitempty"`
@@ -76,7 +77,7 @@ func (r *jsonRenderer) Drain(events <-chan engine.Event) engine.Summary {
 		case ev.Final:
 			out := jsonEvent{
 				Event: ev.Kind.String(), Final: true, ID: ev.AppID, Name: ev.Name, Description: ev.Description,
-				Version: ev.Version, Previous: ev.Previous, Message: ev.Message,
+				Version: ev.Version, Previous: ev.Previous, Message: ev.Message, Setup: ev.Setup,
 			}
 			if a := r.apps[ev.AppID]; a != nil {
 				out.Homepage = a.HomepageURL()

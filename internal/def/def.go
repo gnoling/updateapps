@@ -72,6 +72,9 @@ type App struct {
 	Install  Install  `yaml:"install"`
 	Post     []string `yaml:"post"`
 	Notice   string   `yaml:"notice"`
+	// Setup is what a new install needs from the user before it works: game
+	// data, a BIOS, a first-run step. Shown after the first install only.
+	Setup string `yaml:"setup"`
 	// Desktop shapes the menu launcher, where the user has asked for them.
 	Desktop Desktop `yaml:"desktop"`
 }

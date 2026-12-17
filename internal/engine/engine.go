@@ -363,7 +363,15 @@ func (j *job) record(ctx context.Context, res *source.Result) EventKind {
 	if app.Notice != "" {
 		j.emit(Event{Kind: Notice, Version: res.Display, Message: app.Notice})
 	}
-	return j.finish(Event{Kind: Installed, Version: res.Display, Message: app.Notice})
+	return j.finish(Event{Kind: Installed, Version: res.Display, Message: app.Notice, Setup: j.setup()})
+}
+
+// setup is the definition's setup text, for an app that wasn't installed yet.
+func (j *job) setup() string {
+	if j.prevVersion != "" {
+		return ""
+	}
+	return j.app.Setup
 }
 
 // download fetches res to file with progress events and digest verification.

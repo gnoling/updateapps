@@ -128,6 +128,9 @@ func (u *ui) renderDetails() {
 		l.Importance = widget.WarningImportance
 		objs = append(objs, subheading("Action needed"), l)
 	}
+	if a.Setup != "" {
+		objs = append(objs, subheading("Setup"), wrapped(strings.TrimRight(a.Setup, "\n")))
+	}
 	if a.Notes != "" {
 		objs = append(objs, subheading("Notes"), wrapped(strings.TrimRight(a.Notes, "\n")))
 	}

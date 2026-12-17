@@ -94,6 +94,14 @@ func (r *Renderer) block(ev engine.Event) {
 			lines = append(lines, "  "+p)
 		}
 	}
+	if ev.Setup != "" {
+		for i, p := range strings.Split(strings.TrimRight(ev.Setup, "\n"), "\n") {
+			if i == 0 {
+				p = r.paint(yellow, "SETUP: ") + p
+			}
+			lines = append(lines, "  "+p)
+		}
+	}
 	for _, l := range ev.Log {
 		if l.Level <= r.Verbose {
 			lines = append(lines, "  "+r.paint(dim, l.Text))

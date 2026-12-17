@@ -821,3 +821,15 @@ func TestRollingBuildsGetDistinctLabels(t *testing.T) {
 		t.Errorf("up to date: %+v", finals["a"])
 	}
 }
+
+func TestSetupIsShownOnceOnTheFirstInstall(t *testing.T) {
+	h := newHarness(t)
+	apps := h.apps("a")
+	apps[0].Setup = "needs game data"
+	for i, want := range []string{"needs game data", ""} {
+		got, _ := h.run(t, context.Background(), apps, Options{Force: true})
+		if ev := got["a"]; ev.Kind != Installed || ev.Setup != want {
+			t.Errorf("run %d: %v, setup %q", i, ev.Kind, ev.Setup)
+		}
+	}
+}

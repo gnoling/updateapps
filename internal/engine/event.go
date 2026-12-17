@@ -50,6 +50,7 @@ type Event struct {
 	Bytes       int64  // Downloading
 	Total       int64  // Downloading; -1 if unknown
 	Message     string
+	Setup       string // Installed, the first time: what the app still needs
 	Err         error
 
 	// Final marks a job's last event, which carries its buffered log.

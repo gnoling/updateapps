@@ -171,6 +171,7 @@ func (a *App) expand(vars Vars) error {
 	}
 	a.Install.Dest = dest
 	a.Notice = os.Expand(a.Notice, lookup(false))
+	a.Setup = os.Expand(a.Setup, lookup(false))
 	if len(unknown) > 0 {
 		return fmt.Errorf("install.dest: unknown variable(s) ${%s}", strings.Join(unknown, "}, ${"))
 	}
