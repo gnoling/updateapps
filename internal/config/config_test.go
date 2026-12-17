@@ -155,3 +155,32 @@ func TestCheckInterval(t *testing.T) {
 		t.Error("under a minute should be refused")
 	}
 }
+
+func TestDesktopMenus(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOME", "/home/u")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	load := func(body string) (*Config, error) {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Load(path)
+	}
+	c, err := load("desktop_menus:\n  ports: {name: Ports, icon: ~/p.png, after: emu}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := c.DesktopMenus["ports"]; m.Name != "Ports" || m.Icon != "/home/u/p.png" || m.After != "emu" {
+		t.Errorf("%+v", m)
+	}
+	for _, bad := range []string{
+		"desktop_menus:\n  ports: {icon: x}\n",
+		"desktop_menus:\n  ../ports: {name: x}\n",
+		"desktop_menus:\n  a;b: {name: x}\n",
+		"desktop_menus:\n  ports: {name: x, colour: red}\n",
+	} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+}

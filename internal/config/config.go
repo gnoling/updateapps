@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/gnoling/updateapps/internal/def"
+	"github.com/gnoling/updateapps/internal/desktop"
 )
 
 const DefaultJobs = 12
@@ -81,8 +82,11 @@ type Config struct {
 	// menu, except where the user has made their own.
 	DesktopIntegration bool `yaml:"desktop_integration"`
 	// DesktopCategories replaces a launcher's Categories by the definition's
-	// category: for menus organised some other way than freedesktop's.
+	// id or category: for menus organised some other way than freedesktop's.
 	DesktopCategories map[string]string `yaml:"desktop_categories"`
+	// DesktopMenus adds folders to the applications menu, each for the
+	// definitions of one category:.
+	DesktopMenus map[string]desktop.Menu `yaml:"desktop_menus"`
 	// CheckInterval makes the GUI check for updates this often and notify:
 	// a duration like 6h, or empty/0/off for never. The CLI ignores it.
 	CheckInterval string        `yaml:"check_interval"`
@@ -98,6 +102,9 @@ type Config struct {
 	Verbose int    `yaml:"-"`
 	Path    string `yaml:"-"`
 }
+
+// menuKeyChars are the ones freedesktop allows in a category name.
+const menuKeyChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
 
 // DefaultPath is where the config lives when --config isn't given.
 func DefaultPath() string {
@@ -199,6 +206,16 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("repository %s: default must be enabled or disabled", r.Name)
 		}
 		seen[r.Name] = true
+	}
+	for key, m := range c.DesktopMenus {
+		if key == "" || strings.IndexFunc(key, func(r rune) bool { return !strings.ContainsRune(menuKeyChars, r) }) >= 0 {
+			return nil, fmt.Errorf("desktop_menus: %q must be a definition category of letters, digits and dashes", key)
+		}
+		if strings.TrimSpace(m.Name) == "" {
+			return nil, fmt.Errorf("desktop_menus: %s needs a name", key)
+		}
+		m.Icon = expandHome(m.Icon, home)
+		c.DesktopMenus[key] = m
 	}
 	switch c.Privilege {
 	case "auto", "sudo", "pkexec", "none":

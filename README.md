@@ -89,7 +89,7 @@ or write outside your apps directories.
 | `repos`, `repos pull` | list or refresh definition repositories |
 | `repos add NAME --url URL`, `repos remove NAME` | add one (`--path DIR` for a folder of yours) or remove it |
 | `repos trust NAME`, `repos untrust NAME` | grant or withdraw trust; granting asks first |
-| `desktop [FILTER...]` | write menu launchers for installed apps; `--remove` deletes them |
+| `desktop [FILTER...]` | write menu launchers for installed apps; `--move` sorts existing ones into your menu folders; `--remove` deletes them |
 
 A filter is a case-insensitive substring of an app's id, name or repo/URL. Flags:
 `-f` reinstall, `-v`/`-vv` detail, `--dry-run`, `-j N` parallel jobs, `--config FILE`,

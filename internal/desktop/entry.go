@@ -95,16 +95,29 @@ func (e *Entry) Set(key, value string) {
 	e.lines = append(e.lines[:end], append([]string{line}, e.lines[end:]...)...)
 }
 
+func (e *Entry) text() string { return strings.Join(e.lines, "\n") + "\n" }
+
 // Save writes the file through a rename.
-func (e *Entry) Save() error {
-	if err := os.MkdirAll(filepath.Dir(e.Path), 0o755); err != nil {
+func (e *Entry) Save() error { return writeFile(e.Path, []byte(e.text())) }
+
+// writeFile replaces a file through a rename, keeping its mode and, for a
+// symlink, the link.
+func writeFile(path string, data []byte) error {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := e.Path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(strings.Join(e.lines, "\n")+"\n"), 0o644); err != nil {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
-	return os.Rename(tmp, e.Path)
+	return os.Rename(tmp, path)
 }
 
 // Quote makes s one argument of an Exec line.

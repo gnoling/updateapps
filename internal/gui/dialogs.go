@@ -200,6 +200,13 @@ func (u *ui) writeLaunchers(apps []*def.App, explain bool) {
 		u.logf("launchers: %v", err)
 		return
 	}
+	changed, err := dirs.WriteMenus()
+	for _, line := range changed {
+		u.logf("menu: %s", line)
+	}
+	if err != nil {
+		u.logf("menu folders: %v", err)
+	}
 	written, kept := 0, 0
 	for _, a := range apps {
 		res, err := dirs.Write(context.Background(), a)

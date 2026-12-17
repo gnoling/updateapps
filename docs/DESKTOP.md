@@ -21,6 +21,7 @@ every launcher updateapps wrote.
 - Only files marked `X-Updateapps-Managed=true` are ever replaced or removed. To keep an
   edited copy, delete that line from it: it's yours from then on. Add `NoDisplay=true` as
   well and the app stays out of the menu.
+- The one command that edits yours is `updateapps desktop --move`, [below](#moving-the-launchers-you-have).
 - A launcher is rewritten on every install of its app, so edits to a managed one don't last.
 
 ## What goes in it
@@ -32,7 +33,7 @@ every launcher updateapps wrote.
 | `Exec` | the installed file; for `extract`, `desktop.exec` or the first of `install.executables`; for `build`, `desktop.exec` or the first artifact |
 | `Path` | the program's folder (`extract` only) |
 | `Icon` | `desktop.icon`, else the repository's `icons/<id>.svg` or `.png`, else the AppImage's own, else a top-level `<id>`, `<program>`, `icon` or `logo` `.svg`/`.png` in the app's folder |
-| `Categories` | your `desktop_categories` for the definition's `category:`, else `desktop.categories`, else the AppImage's, else from `category:` (emulators: `Game;Emulator;`, ports and games: `Game;`, anything else: `Utility;`) |
+| `Categories` | your config (`desktop_categories` by id, `desktop_menus`, then `desktop_categories` by `category:`), else `desktop.categories`, else the AppImage's, else from `category:` (emulators: `Game;Emulator;`, ports and games: `Game;`, anything else: `Utility;`) |
 | `Terminal`, `StartupWMClass` | `desktop.terminal` / `desktop.wm_class`, else the AppImage's |
 
 AppImages carry a launcher and icon inside them, and that's what is read. It's read
@@ -70,11 +71,50 @@ desktop: false                       # a command-line tool or daemon: no launche
 ## Your menu's categories
 
 Definitions use freedesktop's categories. If your menu is organised differently, map a
-definition's `category:` to the `Categories` you want in the config; it wins over the
-definition and the AppImage:
+definition's `category:`, or a single app's id, to the `Categories` you want in the
+config. It wins over the definition and the AppImage, and an id wins over a category:
 
 ```yaml
 desktop_categories:
   emulators: X-XFCE;menulibre-emulation;
-  ports: X-XFCE;menulibre-emulation;
+  dosbox-staging: X-XFCE;menulibre-emulation;
+```
+
+## Folders of your own
+
+`desktop_menus` adds folders to the menu, each for the definitions of one `category:`:
+
+```yaml
+desktop_menus:
+  ports:
+    name: Ports & Recomps
+    comment: Native ports and recompilations    # optional
+    icon: applications-games                    # optional: a theme icon or a file
+    after: menulibre-emulation                  # optional: the folder to follow; default last
+```
+
+Launchers in that category get `Categories=X-Updateapps-ports;`. Use the same value in
+`desktop_categories` to put one more app there.
+
+The folders are written with the launchers, or by `--move`:
+
+```
+~/.local/share/desktop-directories/updateapps-ports.directory
+~/.config/menus/applications-merged/updateapps.menu
+```
+
+A menu arranged with an editor such as MenuLibre has a fixed order in
+`~/.config/menus/<prefix>applications.menu`, and folders it doesn't list stay hidden. A
+`<Menuname>` line is added there for each new folder, and the file as it was is kept as
+`.updateapps-bak`. `after:` is a `<Menuname>` from that file. Tested with XFCE.
+
+## Moving the launchers you have
+
+`updateapps desktop --move [FILTER...]` applies `desktop_menus` and `desktop_categories`
+to existing launchers, **including your own**. It changes their `Categories` line and
+nothing else, and prints the old value. Apps your config says nothing about are left alone.
+A filter can also be a category. Look first:
+
+```
+updateapps desktop --move --dry-run ports
 ```

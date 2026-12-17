@@ -27,9 +27,15 @@ type Dirs struct {
 	Download func(ctx context.Context, url, file string) error
 	// DryRun reports what Write and Remove would do.
 	DryRun bool
-	// Categories, keyed by a definition's category:, replaces a launcher's
-	// Categories: the user's menu wins over the definition and the AppImage.
+	// Categories, keyed by a definition's id or category:, replaces a
+	// launcher's Categories: the user's menu wins over the definition and the
+	// AppImage.
 	Categories map[string]string
+	// Menus are the menu folders to create, keyed by a definition's category:.
+	// Directories and MenuConfig are where their files go.
+	Menus       map[string]Menu
+	Directories string
+	MenuConfig  string
 }
 
 // DefaultDirs follows XDG_DATA_HOME.
@@ -42,7 +48,13 @@ func DefaultDirs() (Dirs, error) {
 		}
 		data = filepath.Join(home, ".local", "share")
 	}
+	conf, err := os.UserConfigDir()
+	if err != nil {
+		return Dirs{}, err
+	}
 	return Dirs{
+		Directories:  filepath.Join(data, "desktop-directories"),
+		MenuConfig:   filepath.Join(conf, "menus"),
 		Applications: filepath.Join(data, "applications"),
 		Icons:        filepath.Join(data, "updateapps", "icons"),
 	}, nil
@@ -186,7 +198,7 @@ func oneLine(s string) string {
 }
 
 func (d Dirs) categories(app *def.App, meta *appimage.Meta) string {
-	c := first(d.Categories[app.Category], app.Desktop.Categories, meta.Key("Categories"))
+	c := first(d.configured(app), app.Desktop.Categories, meta.Key("Categories"))
 	if c == "" {
 		switch app.Category {
 		case "emulators":
@@ -197,7 +209,7 @@ func (d Dirs) categories(app *def.App, meta *appimage.Meta) string {
 			c = "Utility"
 		}
 	}
-	return strings.TrimSuffix(oneLine(c), ";") + ";"
+	return categoryList(c)
 }
 
 // icon puts the app's icon in d.Icons and returns its path; "" with no error
@@ -294,10 +306,20 @@ func (d Dirs) removeIcons(id string) {
 	}
 }
 
-// theirs finds a launcher the user made for the app: one that starts its
-// program or anything else in its folder (a wrapper script, another binary).
-// A single file has a folder of its own only when it's named for the app.
+// theirs finds a launcher the user made for the app.
 func (d Dirs) theirs(app *def.App) string {
+	for _, e := range d.launchers(app) {
+		if !e.Managed() {
+			return e.Path
+		}
+	}
+	return ""
+}
+
+// launchers lists the ones that start the app's program or anything else in
+// its folder (a wrapper script, another binary). A single file has a folder
+// of its own only when it's named for the app.
+func (d Dirs) launchers(app *def.App) []*Entry {
 	prog := app.Program()
 	folder := ""
 	switch dest := filepath.Clean(app.Install.Dest); {
@@ -312,13 +334,14 @@ func (d Dirs) theirs(app *def.App) string {
 		folder = filepath.Dir(dest) + string(filepath.Separator)
 	}
 	if prog == "" && folder == "" {
-		return ""
+		return nil
 	}
+	var found []*Entry
 	paths, _ := filepath.Glob(filepath.Join(d.Applications, "*.desktop"))
 	sort.Strings(paths)
 	for _, p := range paths {
 		e, err := Open(p)
-		if err != nil || e.Managed() {
+		if err != nil {
 			continue
 		}
 		exec, _ := e.Get("Exec")
@@ -329,11 +352,12 @@ func (d Dirs) theirs(app *def.App) string {
 			}
 			w = filepath.Clean(w)
 			if w == prog || (folder != "" && strings.HasPrefix(w, folder)) {
-				return p
+				found = append(found, e)
+				break
 			}
 		}
 	}
-	return ""
+	return found
 }
 
 // Remove deletes the launcher and icon written for id. A launcher that isn't
