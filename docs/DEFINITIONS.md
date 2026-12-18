@@ -50,7 +50,8 @@ source:
 
 For a rolling tag that upstream keeps recreating (`continuous`, `nightly`), the tag never
 changes: use `version_from: published_at` or `asset.updated_at`. While such a release is
-briefly missing, the app is skipped rather than failed.
+briefly missing, or within an hour of an upload lacks the wanted asset, the app is skipped
+rather than failed.
 
 ### asset
 

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gnoling/updateapps/internal/def"
 	"github.com/gnoling/updateapps/internal/fetch"
@@ -92,6 +93,8 @@ func (GitHubRelease) Resolve(ctx context.Context, c *fetch.Client, app *def.App,
 				if _, aerr := pickAsset(app.Asset, r.Assets); aerr == nil {
 					rel = r
 					break
+				} else if uploading(r) {
+					return nil, softf("release %s has no matching asset yet (still uploading?)", r.TagName)
 				} else if firstErr == nil {
 					firstErr = aerr
 				}
@@ -118,6 +121,9 @@ func (GitHubRelease) Resolve(ctx context.Context, c *fetch.Client, app *def.App,
 
 	asset, err := pickAsset(app.Asset, rel.Assets)
 	if err != nil {
+		if uploading(rel) {
+			return nil, softf("release %s has no matching asset yet (still uploading?): %v", rel.TagName, err)
+		}
 		return nil, err
 	}
 
@@ -147,8 +153,9 @@ func (GitHubRelease) Resolve(ctx context.Context, c *fetch.Client, app *def.App,
 	return res, nil
 }
 
-// latestFirst orders releases when REST can't. REST sorts by created_at, the
-// tagged commit's date. Repos that tag every release on one commit (RPCS3
+// latestFirst orders releases when REST can't. REST mostly sorts by created_at,
+// the tagged commit's date, but not always: OpenTDU's nightlies listed an older
+// one first. Out of order without ties, the created_at order is used. Repos that tag every release on one commit (RPCS3
 // binaries, xenia-canary) tie on it, list in arbitrary order, and may have the
 // newest pages away. published_at is no substitute: one project re-published
 // its history in reverse. On a tie this asks GraphQL, which sorts by the
@@ -165,7 +172,17 @@ func latestFirst(ctx context.Context, c *fetch.Client, repo string, list []ghRel
 		}
 	}
 	if tied < 2 {
-		return nil
+		if sort.SliceIsSorted(list, func(i, j int) bool { return list[i].CreatedAt > list[j].CreatedAt }) {
+			return nil
+		}
+		ordered := append([]ghRelease(nil), list...)
+		sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].CreatedAt > ordered[j].CreatedAt })
+		fetch.Logf(ctx, fetch.LogDetail, "releases listed out of created_at order; reordered")
+		tags := make([]string, len(ordered))
+		for i, r := range ordered {
+			tags[i] = r.TagName
+		}
+		return tags
 	}
 
 	if c.GitHubToken != "" {
@@ -212,4 +229,20 @@ func latestFirst(ctx context.Context, c *fetch.Client, repo string, list []ghRel
 		tags = append(tags, r.TagName)
 	}
 	return tags
+}
+
+// now is replaced in tests.
+var now = time.Now
+
+// uploading says whether a release is being (re)built: published or given a
+// file within the last hour. Rolling tags (TRX's "latest") are re-uploaded one
+// asset at a time, so the wanted one can be briefly missing. Only then is a
+// missing asset a skip; later it's a rename, which should fail loudly.
+func uploading(r *ghRelease) bool {
+	newest := r.PublishedAt
+	for _, a := range r.Assets {
+		newest = max(newest, a.UpdatedAt)
+	}
+	t, err := time.Parse(time.RFC3339, newest)
+	return err == nil && now().Sub(t) < time.Hour
 }

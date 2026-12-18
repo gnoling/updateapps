@@ -847,3 +847,33 @@ func TestSetupIsShownOnceOnTheFirstInstall(t *testing.T) {
 		}
 	}
 }
+
+// A definition edited to another channel must not get the old channel's
+// answer from a 304.
+func TestETagCacheIsDroppedWhenTheSourceChanges(t *testing.T) {
+	h := newHarness(t)
+	var offered []string
+	h.eng.Resolvers["etag"] = cacheFunc(func(c *source.Cache) (*source.Result, error) {
+		offered = append(offered, c.ETag)
+		if c.ETag == `"e1"` {
+			return &source.Result{Version: c.Version, NotModified: true, Cache: &source.Cache{ETag: `"e1"`, Version: c.Version}}, nil
+		}
+		return &source.Result{Version: "v2", URL: h.resolver.url + "/x", Cache: &source.Cache{ETag: `"e1"`, Version: "v2"}}, nil
+	})
+	apps := h.apps("x")
+	apps[0].Source = def.Source{Type: "etag", Repo: "o/r"}
+	h.eng.State.Update("x", func(e *state.Entry) { e.Version = "v2" })
+	h.run(t, context.Background(), apps, Options{Jobs: 1, Mode: ModeCheck})
+	h.run(t, context.Background(), apps, Options{Jobs: 1, Mode: ModeCheck})
+	apps[0].Source.Channel = "stable"
+	h.run(t, context.Background(), apps, Options{Jobs: 1, Mode: ModeCheck})
+	if want := []string{"", `"e1"`, ""}; strings.Join(offered, ",") != strings.Join(want, ",") {
+		t.Errorf("ETags offered: %q, want %q", offered, want)
+	}
+}
+
+type cacheFunc func(*source.Cache) (*source.Result, error)
+
+func (f cacheFunc) Resolve(_ context.Context, _ *fetch.Client, _ *def.App, c *source.Cache) (*source.Result, error) {
+	return f(c)
+}

@@ -22,10 +22,12 @@ type Entry struct {
 	LastError   string     `json:"last_error,omitempty"`
 	LastNotice  string     `json:"last_notice,omitempty"`
 
-	// Conditional-request cache: the ETag of the source's last response and
-	// the version that response resolved to.
+	// Conditional-request cache: the ETag of the source's last response, the
+	// version that response resolved to, and the definition it was resolved
+	// under (see engine.sourceKey).
 	ETag        string `json:"etag,omitempty"`
 	ETagVersion string `json:"etag_version,omitempty"`
+	ETagSource  string `json:"etag_source,omitempty"`
 }
 
 type file struct {

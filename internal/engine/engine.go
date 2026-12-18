@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -236,8 +237,12 @@ func (j *job) run(ctx context.Context) EventKind {
 	j.emit(Event{Kind: Checking})
 	// A forced run passes no cache, so resolvers must return a URL.
 	cache := &source.Cache{}
+	key := sourceKey(app)
 	if !j.opts.Force {
-		cache.Installed, cache.ETag, cache.Version = st.Version, st.ETag, st.ETagVersion
+		cache.Installed = st.Version
+		if st.ETagSource == key {
+			cache.ETag, cache.Version = st.ETag, st.ETagVersion
+		}
 	}
 	res, err := resolver.Resolve(ctx, client, app, cache)
 	if err == nil && res.NotModified && res.Version != st.Version {
@@ -257,7 +262,7 @@ func (j *job) run(ctx context.Context) EventKind {
 	j.e.State.Update(app.ID, func(s *state.Entry) {
 		s.LastChecked = &now
 		if res.Cache != nil {
-			s.ETag, s.ETagVersion = res.Cache.ETag, res.Cache.Version
+			s.ETag, s.ETagVersion, s.ETagSource = res.Cache.ETag, res.Cache.Version, key
 		}
 	})
 
@@ -428,4 +433,15 @@ func (j *job) markCurrent(res *source.Result) EventKind {
 // buildLabel is display plus a short hash of version, as in "continuous-e29a7dd9".
 func buildLabel(display, version string) string {
 	return fmt.Sprintf("%s-%08x", display, crc32.ChecksumIEEE([]byte(version)))
+}
+
+// sourceKey fingerprints what a source resolves from. An ETag only vouches for
+// the definition it was fetched under: after an edit (another channel, asset
+// or tag) a 304 would hand back the old definition's answer.
+func sourceKey(app *def.App) string {
+	b, _ := json.Marshal(struct {
+		Source def.Source
+		Asset  *def.Asset
+	}{app.Source, app.Asset})
+	return fmt.Sprintf("%08x", crc32.ChecksumIEEE(b))
 }

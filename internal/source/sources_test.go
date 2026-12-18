@@ -468,9 +468,10 @@ func TestScriptFlycastExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Newest by LastModified among master Linux builds: not first in the
-	// listing, and not the Windows or dev-branch entries.
-	const commit = "0abac3465dc9547dca5f30f3352fee10b67e34b2"
-	if res.Version != commit || res.Display != "0abac34" || res.URL != srv.URL+"/linux/heads/master-"+commit+"/flycast-x86_64.AppImage" || res.Filename != "flycast-x86_64.AppImage" {
+	// listing, and not the Windows or dev-branch entries. Since 2026-12 the
+	// file name carries the version.
+	const commit = "fbe185a064750d94dea8d6a81657a1a89b49d1a9"
+	if res.Version != commit || res.Display != "fbe185a" || res.URL != srv.URL+"/linux/heads/master-"+commit+"/flycast-v2.7-123-x86_64.AppImage" || res.Filename != "flycast-v2.7-123-x86_64.AppImage" {
 		t.Errorf("%+v", res)
 	}
 	if q := (*reqs)[0].URL.RawQuery; q != "prefix=linux/heads/master-" {

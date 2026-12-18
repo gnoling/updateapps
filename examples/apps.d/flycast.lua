@@ -11,7 +11,7 @@ local stamps = html.select(xml, "contents > lastmodified")
 
 local newest
 for i, key in ipairs(keys) do
-  local wanted = key:match("^linux/heads/master%-%x+/flycast%-x86_64%.AppImage$")
+  local wanted = key:match("^linux/heads/master%-%x+/flycast%-[%w%.%-]*x86_64%.AppImage$")
   if wanted and (not newest or stamps[i] > stamps[newest]) then
     newest = i
   end

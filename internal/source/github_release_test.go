@@ -139,6 +139,19 @@ func TestNoMatchingAssetIsAnError(t *testing.T) {
 	}
 }
 
+// TRX's rolling "latest" is re-uploaded an asset at a time: within the hour a
+// missing asset is a skip, after it an error.
+func TestMissingAssetWhileUploadingIsSoft(t *testing.T) {
+	defer func(n func() time.Time) { now = n }(now)
+	now = func() time.Time { return time.Date(2026, 9, 1, 10, 30, 0, 0, time.UTC) }
+	c, _ := fakeGitHub(t)
+	_, err := GitHubRelease{}.Resolve(context.Background(), c, app(def.Source{Repo: "o/app"}, def.Asset{Glob: "*.deb"}), nil)
+	var soft *SoftError
+	if !errors.As(err, &soft) {
+		t.Errorf("err = %v, want a soft error", err)
+	}
+}
+
 func TestMissingRollingTagIsSoft(t *testing.T) {
 	c, _ := fakeGitHub(t)
 	_, err := GitHubRelease{}.Resolve(context.Background(), c,
@@ -180,7 +193,8 @@ func TestNotModifiedUsesCachedVersion(t *testing.T) {
 //     created_at and GitHub's order among them is arbitrary: without a token
 //     for GraphQL, publish time decides;
 //   - a project re-published its whole history in reverse, so by publish time
-//     1.0.0 is newest: created_at has to come first.
+//     1.0.0 is newest: created_at has to come first;
+//   - OpenTDU's nightlies, listed with an older one first and no tie.
 func TestLatestOrdering(t *testing.T) {
 	const rolling = `[
 		{"tag_name":"2026-09-11","created_at":"2026-06-28T22:51:40Z","published_at":"2026-09-11T12:13:05Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/old"}]},
@@ -190,7 +204,11 @@ func TestLatestOrdering(t *testing.T) {
 		{"tag_name":"5.0.1","created_at":"2026-08-25T17:19:30Z","published_at":"2026-09-18T22:31:49Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/5.0.1"}]},
 		{"tag_name":"5.0.0","created_at":"2026-08-11T14:06:19Z","published_at":"2026-09-18T22:42:02Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/5.0.0"}]},
 		{"tag_name":"1.0.0","created_at":"2024-05-27T00:35:38Z","published_at":"2026-09-18T22:52:22Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/1.0.0"}]}]`
-	for body, want := range map[string]string{rolling: "continuous", republished: "5.0.1"} {
+	const unordered = `[
+		{"tag_name":"nightly_ca6bf3fb","created_at":"2026-12-17T22:32:02Z","published_at":"2026-12-17T23:01:38Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/ca6"}]},
+		{"tag_name":"nightly_3195c33e","created_at":"2026-12-17T23:26:17Z","published_at":"2026-12-17T23:46:05Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/319"}]},
+		{"tag_name":"nightly_97beb01f","created_at":"2026-12-16T04:02:35Z","published_at":"2026-12-16T04:20:41Z","assets":[{"name":"x.AppImage","browser_download_url":"https://dl/97b"}]}]`
+	for body, want := range map[string]string{rolling: "continuous", republished: "5.0.1", unordered: "nightly_3195c33e"} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }))
 		c := fetch.New("")
 		c.GitHubAPI = srv.URL
