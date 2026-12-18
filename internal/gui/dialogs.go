@@ -70,6 +70,8 @@ func (u *ui) settingsDialog() {
 	every.SetPlaceHolder("e.g. 6h or 30m; empty = never")
 	menu := widget.NewCheck("Add installed apps to the applications menu", nil)
 	menu.SetChecked(c.DesktopIntegration)
+	cleanBuilds := widget.NewCheck("Build from source from scratch every time (slower)", nil)
+	cleanBuilds.SetChecked(c.CleanBuilds)
 	onStart := widget.NewCheck("Check for updates when updateapps starts", nil)
 	onStart.SetChecked(c.CheckOnStart)
 	was := u.loginState()
@@ -96,6 +98,7 @@ func (u *ui) settingsDialog() {
 		widget.NewFormItem("GitHub token", token),
 		widget.NewFormItem("", autoPull),
 		widget.NewFormItem("", menu),
+		widget.NewFormItem("", cleanBuilds),
 		widget.NewFormItem("Check for updates every", every),
 		widget.NewFormItem("", onStart),
 		widget.NewFormItem("", container.NewVBox(login, tray)),
@@ -136,6 +139,7 @@ func (u *ui) settingsDialog() {
 				{"auto_pull", c.AutoPull, autoPull.Checked},
 				{"desktop_integration", c.DesktopIntegration, menu.Checked},
 				{"check_on_start", c.CheckOnStart, onStart.Checked},
+				{"clean_builds", c.CleanBuilds, cleanBuilds.Checked},
 			}
 			for _, ch := range changes {
 				if ch.old != ch.new {

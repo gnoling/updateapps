@@ -745,6 +745,20 @@ func TestBuildLane(t *testing.T) {
 	if ev := finals["build1"]; ev.Kind != NewVersion || !strings.Contains(ev.Message, "would build") {
 		t.Errorf("dry run: %s %q", ev.Kind, ev.Message)
 	}
+
+	// A reinstall starts from a clean work tree; an ordinary update keeps it.
+	stray := filepath.Join(h.appdir, ".src", "build1", "out", "stray")
+	os.WriteFile(stray, nil, 0o644)
+	finals, _ = h.run(t, context.Background(), apps[:1], Options{Jobs: 1, Force: true})
+	if ev := finals["build1"]; ev.Kind != Installed {
+		t.Fatalf("reinstall: %s %q", ev.Kind, ev.Message)
+	}
+	if _, err := os.Stat(stray); err == nil {
+		t.Error("a reinstall kept untracked files")
+	}
+	if log, _ := os.ReadFile(filepath.Join(h.appdir, "logs", "build1.log")); !strings.Contains(string(log), "$ git clean") {
+		t.Errorf("reinstall log has no git clean:\n%s", log)
+	}
 }
 
 // Missing prerequisites stop a build before anything is cloned; the app asks

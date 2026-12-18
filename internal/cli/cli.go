@@ -88,7 +88,7 @@ Naming a disabled app exactly runs it anyway.`,
 	pf.StringVar(&f.config, "config", "", "config file (default "+config.DefaultPath()+")")
 	pf.StringVar(&f.defs, "defs", "", "use just this flat folder of definitions, trusted (for developing a repository)")
 	pf.IntVarP(&f.jobs, "jobs", "j", 0, "apps to process at once (default 12)")
-	pf.BoolVarP(&f.force, "force", "f", false, "ignore recorded versions and reinstall")
+	pf.BoolVarP(&f.force, "force", "f", false, "ignore recorded versions and reinstall; builds start clean")
 	pf.CountVarP(&f.verbose, "verbose", "v", "show detail per app (-vv adds HTTP requests)")
 	pf.BoolVar(&f.dryRun, "dry-run", false, "resolve versions but download and record nothing")
 	pf.BoolVar(&f.exact, "exact", false, "update/check: arguments are app ids, matched exactly")
@@ -236,7 +236,7 @@ func run(ctx context.Context, f *flags, mode engine.Mode, filters []string) erro
 		State:     st,
 		StatePath: cfg.State,
 		Vars:      cfg.Vars(),
-		Build:     install.Build{SourceDir: cfg.SourceDir, LogDir: cfg.LogDir()},
+		Build:     install.Build{SourceDir: cfg.SourceDir, LogDir: cfg.LogDir(), Clean: cfg.CleanBuilds},
 		System: install.System{
 			Privilege:   cfg.Privilege,
 			Interactive: isTerminal(os.Stdin) && isTerminal(os.Stderr),

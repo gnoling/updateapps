@@ -36,7 +36,7 @@ var installFields = map[string][]string{
 	InstallNone:       {"nested"},
 	InstallDeb:        {"nested", "package"},
 	InstallFlatpak:    {"nested", "scope", "package"},
-	InstallBuild:      {"dest", "steps", "artifacts", "timeout", "needs"},
+	InstallBuild:      {"dest", "steps", "artifacts", "timeout", "needs", "clean"},
 }
 
 func (a *App) validate() []string {

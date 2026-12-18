@@ -304,6 +304,10 @@ type Install struct {
 	Steps     []string   `yaml:"steps"`
 	Artifacts []Artifact `yaml:"artifacts"`
 	Timeout   string     `yaml:"timeout"`
+	// Clean overrides the config's clean_builds for this app: true wipes
+	// untracked files (build directories) before every build, false keeps
+	// them. A reinstall cleans either way.
+	Clean *bool `yaml:"clean"`
 	// Needs lists what the steps assume is installed; checked before anything
 	// is cloned, so a missing -dev package is a clear message, not a compiler
 	// error ten minutes in.

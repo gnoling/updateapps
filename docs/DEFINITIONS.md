@@ -211,6 +211,7 @@ install:
     - ninja -C build
   artifacts: [build/snes9x-gtk, data, docs, gtk/AUTHORS, LICENSE, README.md]
   timeout: 2h                  # the default
+  clean: false                 # overrides the config's clean_builds; default unset
   needs:                       # checked before anything is cloned
     commands: [cmake, ninja, c++]
     pkg-config: [gtkmm-3.0, sdl2, portaudio-2.0, minizip]
@@ -222,7 +223,11 @@ The checkout lives in `source_dir/<id>` (config; default `<appdir>/.src`) and is
 between runs, so builds are incremental: `git fetch` and a checkout of the resolved commit,
 then the steps with `sh -c` in that directory, with `SRC`, `DEST`, `VERSION`, `NAME`,
 `APPDIR`, `APPIMAGEDIR` and `JOBS` (the CPU count) set. Local edits to tracked files are
-discarded; untracked files such as `build/` stay. `artifacts` are paths or globs in the
+discarded; untracked files such as `build/` stay, unless the app builds clean: then
+`git clean -ffdx` (in submodules too) removes them first. That's the config's
+`clean_builds` (default false), overridden by the definition's `clean:`, and always on a
+reinstall (`--force`, or Reinstall in the GUI), the cure for a stale build directory.
+`artifacts` are paths or globs in the
 checkout, copied into `dest` by their base names (`build/snes9x-gtk` becomes
 `dest/snes9x-gtk`; a directory is copied whole), staged so a failed build changes nothing.
 `{from: 'build/Snes9x*.AppImage', to: Snes9x.AppImage}` installs one under another name,

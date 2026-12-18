@@ -20,10 +20,24 @@ import (
 
 // Build is where build installs keep things: a persistent work tree per app
 // (so builds are incremental) and a log per app (steps print far more than
-// the event log should carry).
+// the event log should carry). Clean is the config's clean_builds.
 type Build struct {
 	SourceDir string
 	LogDir    string
+	Clean     bool
+}
+
+// CleanFor says whether app's work tree is wiped of untracked files before
+// building: install.clean if set, else the config. Force (a reinstall)
+// always cleans, since a stale build directory is a likely reason for one.
+func (b Build) CleanFor(app *def.App, force bool) bool {
+	if force {
+		return true
+	}
+	if c := app.Install.Clean; c != nil {
+		return *c
+	}
+	return b.Clean
 }
 
 func (b Build) WorkTree(app *def.App) string { return filepath.Join(b.SourceDir, app.ID) }
@@ -70,8 +84,9 @@ func (t *Tail) Lines() []string {
 
 // Checkout brings the work tree to commit: a clone the first time, a fetch
 // after. It needs the git command; checking doesn't. Local changes to
-// tracked files are discarded; untracked files (build directories) stay.
-func Checkout(ctx context.Context, app *def.App, work, commit string, out io.Writer) error {
+// tracked files are discarded; untracked files (build directories) stay
+// unless clean, which removes them, ignored ones included.
+func Checkout(ctx context.Context, app *def.App, work, commit string, clean bool, out io.Writer) error {
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		return errors.New("building from source needs the git command, which isn't installed")
@@ -116,6 +131,17 @@ func Checkout(ctx context.Context, app *def.App, work, commit string, out io.Wri
 	if src.Submodules {
 		if err := git(work, "submodule", "update", "--init", "--recursive", "--quiet"); err != nil {
 			return err
+		}
+	}
+	if clean {
+		// -ff: also untracked directories that are git repositories.
+		if err := git(work, "clean", "-ffdxq"); err != nil {
+			return err
+		}
+		if src.Submodules {
+			if err := git(work, "submodule", "foreach", "--recursive", "--quiet", "git clean -ffdxq"); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

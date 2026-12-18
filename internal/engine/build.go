@@ -59,13 +59,18 @@ func (j *job) build(ctx context.Context, res *source.Result) EventKind {
 	start := time.Now()
 	j.emit(Event{Kind: Building, Version: res.Display, Message: "fetching source"})
 	tail := install.NewTail(10)
-	if err := install.Checkout(bctx, app, work, res.Version, io.MultiWriter(logFile, tail)); err != nil {
+	clean := j.e.Build.CleanFor(app, j.opts.Force)
+	if err := install.Checkout(bctx, app, work, res.Version, clean, io.MultiWriter(logFile, tail)); err != nil {
 		if ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
 			err = fmt.Errorf("%w\n%s\nlog: %s", err, strings.Join(tail.Lines(), "\n"), logPath)
 		}
 		return j.fail(res.Display, wrap(err))
 	}
-	j.logf(1)("checked out %s (%s)", res.Display, time.Since(start).Round(time.Second))
+	if clean {
+		j.logf(1)("checked out %s and removed untracked files (%s)", res.Display, time.Since(start).Round(time.Second))
+	} else {
+		j.logf(1)("checked out %s (%s)", res.Display, time.Since(start).Round(time.Second))
+	}
 
 	for i, step := range in.Steps {
 		j.emit(Event{Kind: Building, Version: res.Display, Message: fmt.Sprintf("step %d/%d: %s", i+1, len(in.Steps), step)})

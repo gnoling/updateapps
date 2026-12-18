@@ -57,6 +57,26 @@ func gitCommit(t *testing.T, dir string, files map[string]string) string {
 	return strings.TrimSpace(string(out))
 }
 
+func TestCleanFor(t *testing.T) {
+	yes, no := true, false
+	app := func(c *bool) *def.App { return &def.App{Install: def.Install{Clean: c}} }
+	for _, c := range []struct {
+		config, force bool
+		def           *bool
+		want          bool
+	}{
+		{false, false, nil, false},
+		{true, false, nil, true},
+		{true, false, &no, false},
+		{false, false, &yes, true},
+		{false, true, &no, true},
+	} {
+		if got := (Build{Clean: c.config}).CleanFor(app(c.def), c.force); got != c.want {
+			t.Errorf("config=%v force=%v def=%v: %v", c.config, c.force, c.def, got)
+		}
+	}
+}
+
 func TestBuild(t *testing.T) {
 	repo, head := gitRepo(t, map[string]string{"src/main.c": "v1", "data/a.txt": "a", "README.md": "r"})
 	app := &def.App{ID: "x", Source: def.Source{Type: def.SourceGit, URL: repo, Branch: "main"},
@@ -66,7 +86,7 @@ func TestBuild(t *testing.T) {
 	work := filepath.Join(t.TempDir(), "src", "x")
 	var log strings.Builder
 	logf := func(f string, a ...any) { log.WriteString("\n") }
-	if err := Checkout(context.Background(), app, work, head, &log); err != nil {
+	if err := Checkout(context.Background(), app, work, head, false, &log); err != nil {
 		t.Fatal(err)
 	}
 	if body, _ := os.ReadFile(filepath.Join(work, "src", "main.c")); string(body) != "v1" {
@@ -95,7 +115,7 @@ func TestBuild(t *testing.T) {
 	// the build directory kept.
 	head2 := gitCommit(t, repo, map[string]string{"src/main.c": "v2"})
 	os.WriteFile(filepath.Join(work, "README.md"), []byte("edited"), 0o644)
-	if err := Checkout(context.Background(), app, work, head2, &log); err != nil {
+	if err := Checkout(context.Background(), app, work, head2, false, &log); err != nil {
 		t.Fatal(err)
 	}
 	if body, _ := os.ReadFile(filepath.Join(work, "src", "main.c")); string(body) != "v2" {
@@ -108,7 +128,7 @@ func TestBuild(t *testing.T) {
 		t.Error("the build directory should survive a checkout")
 	}
 	// A commit the remote doesn't have.
-	if err := Checkout(context.Background(), app, work, strings.Repeat("0", 40), &log); err == nil || !strings.Contains(err.Error(), "rewritten") {
+	if err := Checkout(context.Background(), app, work, strings.Repeat("0", 40), false, &log); err == nil || !strings.Contains(err.Error(), "rewritten") {
 		t.Errorf("unknown commit: %v", err)
 	}
 
@@ -138,6 +158,18 @@ func TestBuild(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), "$ git clone") || !strings.Contains(log.String(), "$ git fetch") {
 		t.Errorf("git commands should be logged:\n%s", log.String())
+	}
+
+	// clean removes untracked and ignored files, keeps tracked ones.
+	os.WriteFile(filepath.Join(work, ".gitignore"), []byte("build/\n"), 0o644)
+	if err := Checkout(context.Background(), app, work, head2, true, &log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "build")); err == nil {
+		t.Error("clean kept the build directory")
+	}
+	if _, err := os.Stat(filepath.Join(work, "src", "main.c")); err != nil {
+		t.Error("clean removed a tracked file")
 	}
 }
 

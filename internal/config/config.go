@@ -96,6 +96,10 @@ type Config struct {
 	// SourceDir holds the work trees of apps built from source, one per id.
 	// Default: .src under appdir.
 	SourceDir string `yaml:"source_dir"`
+	// CleanBuilds removes untracked files from a work tree before each
+	// build, so it starts from scratch; off keeps build directories for
+	// incremental builds. A definition's install.clean wins.
+	CleanBuilds bool `yaml:"clean_builds"`
 
 	// Set from the environment (bash compatibility) or flags, never the file.
 	Force   bool   `yaml:"-"`
