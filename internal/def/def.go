@@ -248,8 +248,8 @@ type Source struct {
 	Lua        string `yaml:"lua"`
 	ScriptFile string `yaml:"script_file"`
 
-	// git: branch (default: the remote's HEAD) and whether to check out
-	// submodules too.
+	// git: branch (default: the remote's HEAD), or tag (a glob; the newest
+	// match, less exclude_regex), and whether to check out submodules too.
 	Submodules bool `yaml:"submodules"`
 }
 

@@ -181,3 +181,36 @@ func TestTail(t *testing.T) {
 		t.Errorf("tail = %q", got)
 	}
 }
+
+// A release tag off every branch is still fetched once cloned.
+func TestCheckoutTag(t *testing.T) {
+	repo, _ := gitRepo(t, map[string]string{"v": "1"})
+	app := &def.App{ID: "t", Source: def.Source{Type: def.SourceGit, URL: repo, Tag: "rel-*"}}
+	work := filepath.Join(t.TempDir(), "t")
+	var log strings.Builder
+	if err := Checkout(context.Background(), app, work, "HEAD", false, &log); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@x", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@x")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("checkout", "-q", "--detach")
+	os.WriteFile(filepath.Join(repo, "v"), []byte("2"), 0o644)
+	git("commit", "-qam", "release")
+	git("tag", "-a", "rel-2", "-m", "2")
+	tagged := git("rev-parse", "HEAD")
+	git("checkout", "-q", "main")
+	if err := Checkout(context.Background(), app, work, tagged, false, &log); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if body, _ := os.ReadFile(filepath.Join(work, "v")); string(body) != "2" {
+		t.Errorf("v = %q", body)
+	}
+}

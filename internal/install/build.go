@@ -118,7 +118,11 @@ func Checkout(ctx context.Context, app *def.App, work, commit string, clean bool
 			return err
 		}
 		fetch := []string{"fetch", "--quiet", "--prune", "origin"}
-		if src.Branch != "" {
+		switch {
+		case src.Tag != "":
+			// A release tag needn't be on any branch.
+			fetch = append(fetch, "--tags")
+		case src.Branch != "":
 			fetch = append(fetch, "refs/heads/"+src.Branch+":refs/remotes/origin/"+src.Branch)
 		}
 		if err := git(work, fetch...); err != nil {

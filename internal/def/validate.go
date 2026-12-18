@@ -26,7 +26,7 @@ var sourceFields = map[string]struct{ required, optional []string }{
 	SourceYAML:          {[]string{"url", "version", "download|url_jq"}, []string{"headers"}},
 	SourceScript:        {[]string{"lua|script_file"}, nil},
 	SourceFlatpak:       {[]string{"ref|app"}, []string{"remote", "branch"}},
-	SourceGit:           {[]string{"url"}, []string{"branch", "submodules"}},
+	SourceGit:           {[]string{"url"}, []string{"branch", "tag", "exclude_regex", "submodules"}},
 }
 
 var installFields = map[string][]string{
@@ -134,6 +134,15 @@ func (a *App) validate() []string {
 		}
 		if a.Install.Type != InstallBuild {
 			add("source type git needs install type build")
+		}
+		if s.Tag != "" && s.Branch != "" {
+			add("source.branch and source.tag exclude each other")
+		}
+		if s.ExcludeRegex != "" && s.Tag == "" {
+			add("source.exclude_regex needs source.tag for type git")
+		}
+		if _, err := path.Match(s.Tag, ""); err != nil {
+			add("source.tag: %v", err)
 		}
 	}
 	if in := a.Install; in.Type == InstallBuild {

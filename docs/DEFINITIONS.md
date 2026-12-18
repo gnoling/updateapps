@@ -149,9 +149,9 @@ source: {type: flatpak, remote: flathub, app: org.example.App, branch: stable}
 
 ### git
 
-A branch of a git repository, for apps with no usable binaries; pairs with
-`install: build`. The version is the branch's head commit, read from the repository's
-ref advertisement over HTTPS (one request, no git needed to check).
+A branch or release tag of a git repository, for apps with no usable binaries; pairs with
+`install: build`. The version is the branch's head commit, or the tagged commit, read from
+the repository's ref advertisement over HTTPS (one request, no git needed to check).
 
 ```yaml
 source:
@@ -160,6 +160,18 @@ source:
   branch: master               # default: the remote's HEAD
   submodules: true             # default false
 ```
+
+```yaml
+source:
+  type: git
+  url: https://github.com/audacious-media-player/audacious
+  tag: 'audacious-*'           # a glob; instead of branch
+  exclude_regex: 'beta|rc'     # leave these tags out
+```
+
+With `tag:` the newest matching tag by version wins: numbers compare as numbers, and a
+suffix that isn't another number component marks a prerelease (`4.6-beta1` is older than
+`4.6`, `4.6.1` newer). Its name is the display version and `$VERSION` in the steps.
 
 ### script
 

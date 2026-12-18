@@ -48,6 +48,23 @@ func gitServer(t *testing.T, body string, status int) *httptest.Server {
 	return srv
 }
 
+func TestCompareVersions(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"4.6.2", "4.6.1", 1}, {"4.10", "4.9.2", 1}, {"4.6", "4.6-beta1", 1}, {"4.6.1", "4.6", 1},
+		{"4.6-beta2", "4.6-beta1", 1}, {"v1.0", "v1.0", 0}, {"1.0rc1", "1.0", -1}, {"1.0_1", "1.0", 1},
+	} {
+		if got := compareVersions(c.a, c.b); got != c.want {
+			t.Errorf("compare(%s, %s) = %d", c.a, c.b, got)
+		}
+		if got := compareVersions(c.b, c.a); got != -c.want {
+			t.Errorf("compare(%s, %s) = %d", c.b, c.a, got)
+		}
+	}
+}
+
 func TestGit(t *testing.T) {
 	smart := pkt("# service=git-upload-pack\n", "",
 		shaMaster+" HEAD\x00multi_ack thin-pack symref=HEAD:refs/heads/master agent=git/github\n",
@@ -90,6 +107,29 @@ func TestGit(t *testing.T) {
 	app.Source.Branch = "main"
 	if res, err := (Git{}).Resolve(context.Background(), client("", ""), app, nil); err != nil || res.Version != shaMaster {
 		t.Errorf("dumb server: %+v, %v", res, err)
+	}
+
+	// Tags: the newest match by version, peeled to its commit; betas lose
+	// to their release and can be excluded.
+	tags := gitServer(t, pkt("# service=git-upload-pack\n", "",
+		shaMaster+" refs/heads/master\x00thin-pack\n",
+		shaDev+" refs/tags/app-4.10\n",
+		shaTag+" refs/tags/app-4.9.2\n",
+		shaMaster+" refs/tags/app-4.10-beta1\n",
+		shaMaster+" refs/tags/app-4.11-beta1\n",
+		shaDev+" refs/tags/other-9.0\n",
+		shaTag+" refs/tags/app-4.10^{}\n", ""), 0)
+	app = &def.App{ID: "r", Source: def.Source{Type: def.SourceGit, URL: tags.URL + "/o/r", Tag: "app-*"}}
+	if res, err := (Git{}).Resolve(context.Background(), client("", ""), app, nil); err != nil || res.Display != "app-4.11-beta1" {
+		t.Errorf("tags with betas: %+v, %v", res, err)
+	}
+	app.Source.ExcludeRegex = "beta"
+	if res, err := (Git{}).Resolve(context.Background(), client("", ""), app, nil); err != nil || res.Display != "app-4.10" || res.Version != shaTag {
+		t.Errorf("tags: %+v, %v", res, err)
+	}
+	app.Source.Tag = "nope-*"
+	if _, err := (Git{}).Resolve(context.Background(), client("", ""), app, nil); err == nil || !strings.Contains(err.Error(), "no tag matches") {
+		t.Errorf("no tag: %v", err)
 	}
 
 	gone := gitServer(t, "", http.StatusNotFound)

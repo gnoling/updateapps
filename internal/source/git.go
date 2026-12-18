@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,9 +16,10 @@ import (
 	"github.com/gnoling/updateapps/internal/fetch"
 )
 
-// Git resolves a branch head from the repository's ref advertisement, the
-// first exchange of a clone over smart HTTP. One GET, no git binary: checks
-// stay cheap and work anywhere. The version is the commit hash.
+// Git resolves a branch head, or the newest tag matching source.tag, from
+// the repository's ref advertisement, the first exchange of a clone over
+// smart HTTP. One GET, no git binary: checks stay cheap and work anywhere.
+// The version is the commit hash.
 type Git struct{}
 
 func (Git) Resolve(ctx context.Context, c *fetch.Client, app *def.App, _ *Cache) (*Result, error) {
@@ -33,6 +36,9 @@ func (Git) Resolve(ctx context.Context, c *fetch.Client, app *def.App, _ *Cache)
 	adv, err := parseRefs(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", base, err)
+	}
+	if app.Source.Tag != "" {
+		return newestTag(adv, app.Source)
 	}
 	branch := app.Source.Branch
 	if branch == "" {
@@ -58,16 +64,102 @@ func (Git) Resolve(ctx context.Context, c *fetch.Client, app *def.App, _ *Cache)
 	return &Result{Version: sha, Display: branch + "@" + sha[:7]}, nil
 }
 
+// newestTag picks the highest-versioned tag matching the glob s.Tag and not
+// s.ExcludeRegex (validated). The version is the commit, not the tag object.
+func newestTag(adv *refAdvertisement, s def.Source) (*Result, error) {
+	var exclude *regexp.Regexp
+	if s.ExcludeRegex != "" {
+		exclude = regexp.MustCompile(s.ExcludeRegex)
+	}
+	best := ""
+	for ref := range adv.refs {
+		name, ok := strings.CutPrefix(ref, "refs/tags/")
+		if !ok {
+			continue
+		}
+		if m, _ := path.Match(s.Tag, name); !m || (exclude != nil && exclude.MatchString(name)) {
+			continue
+		}
+		if best == "" || compareVersions(name, best) > 0 {
+			best = name
+		}
+	}
+	if best == "" {
+		return nil, fmt.Errorf("no tag matches %q", s.Tag)
+	}
+	sha := adv.refs["refs/tags/"+best]
+	if c, ok := adv.peeled["refs/tags/"+best]; ok {
+		sha = c
+	}
+	return &Result{Version: sha, Display: best}, nil
+}
+
+// compareVersions orders tag names: digit runs compare as numbers, the rest
+// as text. When one name extends the other, a further number makes it newer
+// (4.6.1 > 4.6) and anything else older (4.6-beta1 < 4.6).
+func compareVersions(a, b string) int {
+	for a != "" && b != "" {
+		ta, ra := versionToken(a)
+		tb, rb := versionToken(b)
+		na, errA := strconv.ParseUint(ta, 10, 64)
+		nb, errB := strconv.ParseUint(tb, 10, 64)
+		switch {
+		case errA == nil && errB == nil:
+			if na != nb {
+				return cmpInt(na, nb)
+			}
+		case ta != tb:
+			return strings.Compare(ta, tb)
+		}
+		a, b = ra, rb
+	}
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return -extends(b)
+	default:
+		return extends(a)
+	}
+}
+
+// extends is the sign of a name that goes on with rest: newer when rest
+// continues with another number component.
+func extends(rest string) int {
+	if len(rest) > 1 && (rest[0] == '.' || rest[0] == '_') && rest[1] >= '0' && rest[1] <= '9' {
+		return 1
+	}
+	return -1
+}
+
+// versionToken splits off a leading run of digits or of non-digits.
+func versionToken(s string) (string, string) {
+	digit := s[0] >= '0' && s[0] <= '9'
+	i := 1
+	for i < len(s) && (s[i] >= '0' && s[i] <= '9') == digit {
+		i++
+	}
+	return s[:i], s[i:]
+}
+
+func cmpInt(a, b uint64) int {
+	if a < b {
+		return -1
+	}
+	return 1
+}
+
 type refAdvertisement struct {
-	refs map[string]string // ref name -> hash
-	head string            // branch HEAD points at, if advertised
+	refs   map[string]string // ref name -> hash
+	peeled map[string]string // annotated tag ref -> the commit it tags
+	head   string            // branch HEAD points at, if advertised
 }
 
 // parseRefs reads a smart-HTTP advertisement (pkt-lines), or the plain
 // "hash\tref" file a dumb server returns.
 func parseRefs(r io.Reader) (*refAdvertisement, error) {
 	br := bufio.NewReader(r)
-	adv := &refAdvertisement{refs: map[string]string{}}
+	adv := &refAdvertisement{refs: map[string]string{}, peeled: map[string]string{}}
 	peek, err := br.Peek(41)
 	if err != nil {
 		return nil, errors.New("empty response; not a git repository?")
@@ -78,7 +170,7 @@ func parseRefs(r io.Reader) (*refAdvertisement, error) {
 		for sc.Scan() {
 			hash, ref, ok := strings.Cut(sc.Text(), "\t")
 			if ok && len(hash) >= 40 {
-				adv.refs[ref] = hash
+				adv.add(ref, hash)
 			}
 		}
 		if len(adv.refs) == 0 {
@@ -115,10 +207,9 @@ func parseRefs(r io.Reader) (*refAdvertisement, error) {
 			}
 		}
 		hash, ref, ok := strings.Cut(entry, " ")
-		if !ok || len(hash) < 40 || strings.HasSuffix(ref, "^{}") {
-			continue
+		if ok && len(hash) >= 40 {
+			adv.add(ref, hash)
 		}
-		adv.refs[ref] = hash
 	}
 	if adv.head == "" {
 		// Protocol v2 servers and some v0 ones omit the symref: a branch at
@@ -137,6 +228,14 @@ func parseRefs(r io.Reader) (*refAdvertisement, error) {
 		return nil, errors.New("the repository has no refs")
 	}
 	return adv, nil
+}
+
+func (adv *refAdvertisement) add(ref, hash string) {
+	if tag, ok := strings.CutSuffix(ref, "^{}"); ok {
+		adv.peeled[tag] = hash
+	} else {
+		adv.refs[ref] = hash
+	}
 }
 
 // pktLine reads one pkt-line: a 4-digit hex length including itself, then
